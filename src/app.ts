@@ -179,6 +179,7 @@ export function createApp(deps: Deps) {
           "X-Frame-Options": "DENY",
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "strict-origin-when-cross-origin",
+          "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
         },
       });
     }
@@ -193,6 +194,7 @@ export function createApp(deps: Deps) {
     c.header("X-Frame-Options", "DENY");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
   });
   const { db } = deps;
 
@@ -1683,7 +1685,10 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
   });
 
-  app.get("/challenges", (c) => c.redirect("/#mission", 301));
+  app.get("/challenges", (c) => {
+    const lang = c.req.query("lang");
+    return c.redirect(lang === "es" || lang === "en" ? `/?lang=${lang}#mission` : "/#mission", 301);
+  });
 
   app.post("/challenges", async (c) => {
     const user = await current(c);
