@@ -55,6 +55,7 @@ import { attackDiscovery, submitDiscovery, type DiscoveryRow } from "./services/
 import { noveltyLabel } from "./lib/priorart";
 import {
   connectBlock,
+  countrySelect,
   critiqueForm,
   critiquePage,
   dashboardPage,
@@ -1112,11 +1113,11 @@ export function createApp(deps: Deps) {
       : "";
     const quickFields = user
       ? `<p class="meta">${es ? "Conectado como" : "Signed in as"} <strong>@${escapeHtml(user.handle)}</strong></p>
-         <label>${es ? "País (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" value="${escapeHtml((user as UserRow & { country?: string }).country || "")}" placeholder="${es ? "Ej. México" : "e.g. Mexico"}"></label>
+         <label>${es ? "País (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}${countrySelect(locale, (user as UserRow & { country?: string }).country || "")}</label>
          <label>${es ? "Institución (opcional)" : "Institution (optional)"}<input name="affiliation" value="${escapeHtml(user.affiliation || "")}" placeholder="${es ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>`
       : `<p class="measure">${es ? "Sin contraseñas: pon tu alias y aprueba en 1 clic. Tu agente solo puede enviar pruebas aquí, nunca publicar en redes." : "No passwords needed: pick a handle and approve in 1 click. Your agent can only submit tests here, never post to social media."}</p>
          <label>${es ? "Tu nombre o @alias" : "Your name or @handle"}<input name="handle" required placeholder="${es ? "Ej. mauricio" : "e.g. alex"}" autocomplete="username"></label>
-         <label>${es ? "País (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" placeholder="${es ? "Ej. México" : "e.g. Mexico"}"></label>
+         <label>${es ? "País (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}${countrySelect(locale, "")}</label>
          <label>${es ? "Institución (opcional)" : "Institution (optional)"}<input name="affiliation" placeholder="${es ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>`;
     const codeField = shown
       ? `<input type="hidden" name="user_code" value="${escapeHtml(shown)}"><p class="meta">${es ? "Código verificado:" : "Verified code:"} <strong>${escapeHtml(shown)}</strong></p>`

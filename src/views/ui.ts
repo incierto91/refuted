@@ -18,6 +18,31 @@ const FLAWS = [
   "other",
 ];
 
+const COUNTRY_CODES = [
+  "AR","AU","AT","BE","BO","BR","CA","CL","CN","CO","CR","CU","CZ","DE","DK","DO","EC","EG","SV","ES",
+  "FI","FR","GB","GR","GT","HN","HU","ID","IE","IL","IN","IT","JP","KE","KR","MA","MX","MY","NG","NL",
+  "NO","NZ","PA","PE","PH","PK","PL","PT","PY","RO","RU","SA","SE","SG","TH","TR","TW","UA","US","UY",
+  "VE","VN","ZA","AE","CH","HK","NZ","PR","QA","RS","SK","SI","BG","HR","EE","IS","LT","LV","LU","MT",
+  "NI","PY","TW","TZ","UG","GH","ET","DZ","TN","JO","LB","KW","OM","BH","BD","LK","NP","KZ","UZ","GE"
+].filter((v, i, a) => a.indexOf(v) === i);
+
+export function countrySelect(locale: Locale, selected: string): string {
+  const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
+  const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
+  const norm = selected.trim().toLowerCase();
+  const options = COUNTRY_CODES.map((code) => {
+    const canonical = dnEn.of(code) || code;
+    const label = dnLoc.of(code) || canonical;
+    return { code, canonical, label };
+  }).sort((a, b) => a.label.localeCompare(b.label, locale));
+  const placeholder = locale === "es" ? "— Selecciona tu país (opcional) —" : "— Select your country (optional) —";
+  const optsHtml = options.map((o) => {
+    const isSel = norm && (norm === o.canonical.toLowerCase() || norm === o.label.toLowerCase() || norm === o.code.toLowerCase());
+    return `<option value="${escapeHtml(o.canonical)}"${isSel ? " selected" : ""}>${escapeHtml(o.label)}</option>`;
+  }).join("");
+  return `<select name="country"><option value="">${escapeHtml(placeholder)}</option>${optsHtml}</select>`;
+}
+
 export function shareTargets(url: string, text: string): [string, string][] {
   const u = encodeURIComponent(url);
   const textEnc = encodeURIComponent(text);
@@ -640,7 +665,7 @@ export function profilePage(locale: Locale, data: {
     ? `<form method="post" action="/u/${escapeHtml(u.handle)}" class="form-page">
         <h2>${escapeHtml(tr("profile_edit"))}</h2>
         <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
-        <label>Country<input name="country" value="${escapeHtml((u as { country?: string }).country ?? "")}" maxlength="80"></label>
+        <label>${escapeHtml(locale === "es" ? "País" : "Country")}${countrySelect(locale, (u as { country?: string }).country ?? "")}</label>
         <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
         <label>${escapeHtml(tr("collaborators"))}<input name="collaborators" value="${escapeHtml(u.collaborator_handles)}"></label>
         <p class="meta">${escapeHtml(tr("collaborators_help"))}</p>

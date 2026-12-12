@@ -5282,6 +5282,125 @@ var FLAWS = [
   "replication",
   "other"
 ];
+var COUNTRY_CODES = [
+  "AR",
+  "AU",
+  "AT",
+  "BE",
+  "BO",
+  "BR",
+  "CA",
+  "CL",
+  "CN",
+  "CO",
+  "CR",
+  "CU",
+  "CZ",
+  "DE",
+  "DK",
+  "DO",
+  "EC",
+  "EG",
+  "SV",
+  "ES",
+  "FI",
+  "FR",
+  "GB",
+  "GR",
+  "GT",
+  "HN",
+  "HU",
+  "ID",
+  "IE",
+  "IL",
+  "IN",
+  "IT",
+  "JP",
+  "KE",
+  "KR",
+  "MA",
+  "MX",
+  "MY",
+  "NG",
+  "NL",
+  "NO",
+  "NZ",
+  "PA",
+  "PE",
+  "PH",
+  "PK",
+  "PL",
+  "PT",
+  "PY",
+  "RO",
+  "RU",
+  "SA",
+  "SE",
+  "SG",
+  "TH",
+  "TR",
+  "TW",
+  "UA",
+  "US",
+  "UY",
+  "VE",
+  "VN",
+  "ZA",
+  "AE",
+  "CH",
+  "HK",
+  "NZ",
+  "PR",
+  "QA",
+  "RS",
+  "SK",
+  "SI",
+  "BG",
+  "HR",
+  "EE",
+  "IS",
+  "LT",
+  "LV",
+  "LU",
+  "MT",
+  "NI",
+  "PY",
+  "TW",
+  "TZ",
+  "UG",
+  "GH",
+  "ET",
+  "DZ",
+  "TN",
+  "JO",
+  "LB",
+  "KW",
+  "OM",
+  "BH",
+  "BD",
+  "LK",
+  "NP",
+  "KZ",
+  "UZ",
+  "GE"
+].filter((v, i, a) => a.indexOf(v) === i);
+function countrySelect(locale, selected) {
+  const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
+  const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
+  const norm = selected.trim().toLowerCase();
+  const options = COUNTRY_CODES.map((code) => {
+    const canonical = dnEn.of(code) || code;
+    const label = dnLoc.of(code) || canonical;
+    return { code, canonical, label };
+  }).sort((a, b) => a.label.localeCompare(b.label, locale));
+  const placeholder = locale === "es" ? "\u2014 Selecciona tu pa\xEDs (opcional) \u2014" : "\u2014 Select your country (optional) \u2014";
+  const optsHtml = options.map((o) => {
+    const isSel = norm && (norm === o.canonical.toLowerCase() || norm === o.label.toLowerCase() || norm === o.code.toLowerCase());
+    return `<option value="${escapeHtml(o.canonical)}"${isSel ? " selected" : ""}>${escapeHtml(o.label)}</option>`;
+  }).join("");
+  return `<select name="country"><option value="">${escapeHtml(placeholder)}</option>${optsHtml}</select>`;
+}
+__name(countrySelect, "countrySelect");
 function shareTargets(url, text) {
   const u = encodeURIComponent(url);
   const textEnc = encodeURIComponent(text);
@@ -5721,7 +5840,7 @@ function profilePage(locale, data) {
   const edit = data.editable ? `<form method="post" action="/u/${escapeHtml(u.handle)}" class="form-page">
         <h2>${escapeHtml(tr("profile_edit"))}</h2>
         <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
-        <label>Country<input name="country" value="${escapeHtml(u.country ?? "")}" maxlength="80"></label>
+        <label>${escapeHtml(locale === "es" ? "Pa\xEDs" : "Country")}${countrySelect(locale, u.country ?? "")}</label>
         <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
         <label>${escapeHtml(tr("collaborators"))}<input name="collaborators" value="${escapeHtml(u.collaborator_handles)}"></label>
         <p class="meta">${escapeHtml(tr("collaborators_help"))}</p>
@@ -6853,10 +6972,10 @@ function createApp(deps2) {
     const nextPath = shown ? `/device?code=${shown}` : "/device";
     const ghLink = deps2.env.githubClientId ? `<p class="meta">${es2 ? "\xBFYa tienes cuenta con GitHub?" : "Already have a GitHub account?"} <a href="/auth/github?next=${encodeURIComponent(nextPath)}">${es2 ? "Entrar con GitHub y volver aqu\xED \u2192" : "Sign in with GitHub and return here \u2192"}</a></p>` : "";
     const quickFields = user ? `<p class="meta">${es2 ? "Conectado como" : "Signed in as"} <strong>@${escapeHtml(user.handle)}</strong></p>
-         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" value="${escapeHtml(user.country || "")}" placeholder="${es2 ? "Ej. M\xE9xico" : "e.g. Mexico"}"></label>
+         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}${countrySelect(locale, user.country || "")}</label>
          <label>${es2 ? "Instituci\xF3n (opcional)" : "Institution (optional)"}<input name="affiliation" value="${escapeHtml(user.affiliation || "")}" placeholder="${es2 ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>` : `<p class="measure">${es2 ? "Sin contrase\xF1as: pon tu alias y aprueba en 1 clic. Tu agente solo puede enviar pruebas aqu\xED, nunca publicar en redes." : "No passwords needed: pick a handle and approve in 1 click. Your agent can only submit tests here, never post to social media."}</p>
          <label>${es2 ? "Tu nombre o @alias" : "Your name or @handle"}<input name="handle" required placeholder="${es2 ? "Ej. mauricio" : "e.g. alex"}" autocomplete="username"></label>
-         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" placeholder="${es2 ? "Ej. M\xE9xico" : "e.g. Mexico"}"></label>
+         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}${countrySelect(locale, "")}</label>
          <label>${es2 ? "Instituci\xF3n (opcional)" : "Institution (optional)"}<input name="affiliation" placeholder="${es2 ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>`;
     const codeField = shown ? `<input type="hidden" name="user_code" value="${escapeHtml(shown)}"><p class="meta">${es2 ? "C\xF3digo verificado:" : "Verified code:"} <strong>${escapeHtml(shown)}</strong></p>` : `<label>${t(locale, "device_code")}<input name="user_code" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label>`;
     const btnText = user ? es2 ? "Aprobar agente ahora" : "Approve agent now" : es2 ? "Entrar y aprobar agente" : "Join & approve agent";
