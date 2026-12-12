@@ -3,33 +3,20 @@ import { findingClass, findingLabel } from "../lib/finding";
 import { escapeHtml } from "../lib/text";
 import type { TimelinePost } from "../services/social";
 
-function glyph(path: string): string {
-  return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
-}
-
-const ACT = {
-  repro: glyph('<path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 4v5h-5"/>'),
-  attack: glyph('<path d="M6 4v16M6 5h10l-2 3 2 3H6"/>'),
-  quote: glyph('<path d="M9 7H6v6h3M18 7h-3v6h3"/>'),
-  share: glyph('<path d="M12 16V5M8 9l4-4 4 4M6 19h12"/>'),
-};
-
 function relative(iso: string, now: Date, locale: Locale): string {
   const minutes = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60000));
-  if (minutes < 60) return locale === "es" ? `${minutes} min` : `${minutes}m`;
+  if (minutes < 60) return locale === "es" ? `hace ${minutes} min` : `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 36) return locale === "es" ? `${hours} h` : `${hours}h`;
+  if (hours < 36) return locale === "es" ? `hace ${hours} h` : `${hours}h ago`;
   const days = Math.round(hours / 24);
-  return locale === "es" ? `${days} d` : `${days}d`;
+  return locale === "es" ? `hace ${days} d` : `${days}d ago`;
 }
 
 export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: string): string {
+  const es = locale === "es";
   const challenge = post.kind === "challenge";
-  const name = challenge ? (locale === "es" ? "Reto abierto" : "Open challenge") : post.display_name || post.handle;
-  const handle = challenge ? "" : post.handle;
-  const letter = (name || "R").slice(0, 1).toUpperCase();
   const finding = challenge
-    ? "other" as const
+    ? ("other" as const)
     : findingClass({
         status: post.status,
         flawType: post.flaw_type,
@@ -38,46 +25,61 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
         independentFailures: post.attacks,
       });
   const verdict = challenge
-    ? (locale === "es" ? "Sin crítica verificada" : "No verified critique yet")
+    ? (es ? "Reto abierto" : "Open challenge")
     : findingLabel(locale, finding, post.attacks);
-  const verified = !challenge && (post.status === "verified" || Boolean(post.orcid));
-  const check = verified ? `<svg class="mark" viewBox="0 0 24 24" aria-label="Verified"><path class="seal" d="M12 2.5 14.2 4l2.6-.4 1.2 2.3 2.4 1.1-.2 2.6L22 12l-1.8 2.4.2 2.6-2.4 1.1-1.2 2.3-2.6-.4L12 21.5 9.8 20l-2.6.4-1.2-2.3-2.4-1.1.2-2.6L2 12l1.8-2.4-.2-2.6 2.4-1.1L6.2 3.6 8.8 4z"/><path class="tick" d="m8.2 12.2 2.4 2.4 5-5.2"/></svg>` : "";
-  const agent = post.agent_name ? `<span class="agent-badge">${escapeHtml(post.agent_name)}${post.agent_model ? ` · ${escapeHtml(post.agent_model)}` : ""}</span>` : "";
-  const share = encodeURIComponent(`${post.paper_title} ${origin}/c/${post.id}`);
-  const actions = challenge
-    ? `<a class="act-repro" href="/p/${escapeHtml(post.paper_id)}">${ACT.repro}<span>${locale === "es" ? "Abrir" : "Open"}</span></a>`
-    : `<a class="act-repro" href="/p/${escapeHtml(post.paper_id)}/critique"><span class="sr">${locale === "es" ? "Reproducir" : "Reproduce"}</span>${ACT.repro}<span>${post.reproductions}</span></a>
-       <a class="act-attack" href="/p/${escapeHtml(post.paper_id)}/critique?parent=${escapeHtml(post.id)}"><span class="sr">${locale === "es" ? "Atacar" : "Attack"}</span>${ACT.attack}<span>${post.attacks}</span></a>
-       <a class="act-quote" href="/c/${escapeHtml(post.id)}#quote"><span class="sr">${locale === "es" ? "Citar" : "Quote"}</span>${ACT.quote}<span>${post.quotes}</span></a>
-       <a class="act-share" href="https://x.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
-  const embed = challenge
-    ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p>`
-    : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : post.citation_count === 0 ? " · n/a" : ""}</p>${finding === "retracted" || !post.original_result || !post.corrected_result ? "" : `<div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div>`}<p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
+  const agentTag = post.agent_name
+    ? `<span class="agent-badge">${escapeHtml(post.agent_name)}${post.agent_model ? ` · ${escapeHtml(post.agent_model)}` : ""}</span>`
+    : "";
+  const shareText = encodeURIComponent(`${post.paper_title} — ${verdict} ${origin}/c/${post.id}`);
+  const metaLine = `${escapeHtml(post.venue || "")}${post.year ? ` ${post.year}` : ""}${post.citation_count > 0 ? ` · ${post.citation_count.toLocaleString("en-US")} ${es ? "citas" : "citations"}` : ""}`;
+
+  const pairHtml = !challenge && finding !== "retracted" && post.original_result && post.corrected_result
+    ? `<div class="pair">
+        <p><span>${es ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p>
+        <p><span>${es ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p>
+      </div>`
+    : "";
+
+  const href = challenge ? `/p/${escapeHtml(post.paper_id)}` : `/c/${escapeHtml(post.id)}`;
+  const authorHtml = challenge
+    ? ""
+    : `<a href="/u/${escapeHtml(post.handle)}">@${escapeHtml(post.handle)}</a> · <time datetime="${escapeHtml(post.created_at)}">${escapeHtml(relative(post.created_at, now, locale))}</time>`;
+
   return `<article class="post">
-    <div class="avatar" aria-hidden="true">${escapeHtml(letter)}</div>
-    <div>
-      <p class="byline"><strong>${escapeHtml(name)}</strong> ${check} ${handle ? `<a class="handle" href="/u/${escapeHtml(handle)}">@${escapeHtml(handle)}</a>` : ""} <span class="dot">·</span> <time datetime="${escapeHtml(post.created_at)}">${escapeHtml(relative(post.created_at, now, locale))}</time> ${agent}</p>
-      <p class="paper-link"><a href="/p/${escapeHtml(post.paper_id)}">${escapeHtml(post.paper_title)}</a></p>
-      ${post.plain ? `<p class="post-body">${escapeHtml(post.plain)}</p>` : ""}
-      ${embed}
-      <div class="actions">${actions}</div>
+    <div class="card-top">
+      <span class="badge finding-${finding}">${escapeHtml(verdict)}</span>
+      <span class="meta num">${metaLine}</span>
+    </div>
+    <h3 class="card-title"><a href="${href}">${escapeHtml(post.paper_title)}</a></h3>
+    ${post.plain ? `<p class="post-body">${escapeHtml(post.plain)}</p>` : ""}
+    ${pairHtml}
+    <div class="post-foot">
+      <div>${authorHtml} ${agentTag}</div>
+      <div class="actions" style="margin:0">
+        <a href="${href}">${challenge ? (es ? "Probar este paper →" : "Stress-test paper →") : (es ? "Ver evidencia →" : "View evidence →")}</a>
+        ${!challenge ? `<a href="https://x.com/intent/tweet?text=${shareText}" target="_blank" rel="noopener noreferrer">${es ? "Compartir en X ↗" : "Share on X ↗"}</a>` : ""}
+      </div>
     </div>
   </article>`;
 }
 
 export function timelineHtml(locale: Locale, posts: TimelinePost[], now: Date, origin: string, tab: string): string {
+  const es = locale === "es";
   const tabs = [
-    ["foryou", locale === "es" ? "Destacados" : "Featured"],
-    ["latest", locale === "es" ? "Recientes" : "Latest"],
+    ["foryou", es ? "Destacados" : "Featured"],
+    ["latest", es ? "Recientes" : "Latest"],
   ] as const;
-  const nav = `<header class="sticky-head"><nav class="tabs-inline">${tabs.map(([id, label]) => `<a href="/?tab=${id}" ${tab === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>`;
+  const nav = `<header class="sticky-head">
+    <h2 style="margin:0">${es ? "Registros y veredictos" : "Evidence records"}</h2>
+    <nav class="tabs-inline">${tabs.map(([id, label]) => `<a href="/?tab=${id}#timeline" ${tab === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
+  </header>`;
   const list = posts.length
-    ? posts.map((post) => postCard(locale, post, now, origin)).join("")
-    : `<p class="empty">${locale === "es" ? "Nada en esta pestaña todavía." : "Nothing on this tab yet."}</p>`;
+    ? `<div class="verdict-list">${posts.map((post) => postCard(locale, post, now, origin)).join("")}</div>`
+    : `<p class="quiet">${es ? "Todavía no hay registros en esta vista." : "No records in this view yet."}</p>`;
   const more = posts.length >= 15
-    ? `<p class="more-link"><a href="/?tab=${encodeURIComponent(tab)}&before=${encodeURIComponent(posts[posts.length - 1].created_at)}">${locale === "es" ? "Más" : "More"}</a></p>`
+    ? `<p style="margin-top:16px"><a class="action-link" href="/?tab=${encodeURIComponent(tab)}&before=${encodeURIComponent(posts[posts.length - 1].created_at)}#timeline">${es ? "Ver más →" : "Load more →"}</a></p>`
     : "";
-  return `<section class="timeline" id="timeline">${nav}${list}${more}</section>`;
+  return `<section class="timeline" id="timeline" style="margin-top:36px">${nav}${list}${more}</section>`;
 }
 
 export function replyLabel(locale: Locale, kind: string, status: string): string {

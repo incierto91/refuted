@@ -124,36 +124,45 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
 <body>
 <a class="skip" href="#content">${escapeHtml(tr("skip"))}</a>
 <div class="shell">
-<nav class="rail-left" aria-label="${escapeHtml(tr("menu"))}">
-  <a class="wordmark" href="/">${escapeHtml(brand.name)}</a>
-  <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span class="label">${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
-  <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span class="label">${escapeHtml(tr("rankings_title"))}</span></a>
-  <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span class="label">${escapeHtml(tr("nav_graveyard"))}</span></a>
-  <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Añadir paper" : "Add paper")}</span></a>
-  <a class="post-button" href="/#connect">${escapeHtml(opts.locale === "es" ? "Conectar agente" : "Connect agent")}</a>
-  <div class="nav-foot">
-    <a class="lang" href="/lang/${other}?next=${next}">${escapeHtml(other === "es" ? tr("lang_es") : tr("lang_en"))}</a>
-    <button type="button" class="text" data-theme-toggle data-light="${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}" data-dark="${escapeHtml(opts.locale === "es" ? "Oscuro" : "Dark")}">${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}</button>
-    ${opts.user ? `<a href="/u/${escapeHtml(opts.user.handle)}">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</a> <form method="post" action="/auth/logout"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : `<a href="/login">${escapeHtml(tr("nav_login"))}</a>`}
-    <details class="more">
-      <summary>${escapeHtml(opts.locale === "es" ? "Auditoría" : "Audit")}</summary>
-      <p><a href="/governance">${escapeHtml(opts.locale === "es" ? "Reglas" : "Rules")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/agent">/agent</a></p>
-      <p><a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub ↗</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Sandbox ↗" : "Sandbox ↗")}</a></p>
-    </details>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="/"><span class="wordmark-dot" aria-hidden="true"></span>${escapeHtml(brand.name)}</a>
+    <nav class="top-nav" aria-label="${escapeHtml(tr("menu"))}">
+      <a href="/#mission" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${escapeHtml(opts.locale === "es" ? "Retos" : "Challenges")}</a>
+      <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${escapeHtml(tr("rankings_title"))}</a>
+      <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${escapeHtml(tr("nav_graveyard"))}</a>
+      <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${escapeHtml(opts.locale === "es" ? "Añadir DOI" : "Add DOI")}</a>
+    </nav>
+    <div class="topbar-right">
+      <form class="search-pill" action="/search" method="get" role="search">
+        <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
+        ${ICONS.search}
+        <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
+        <button class="sr" type="submit">${escapeHtml(tr("search_button"))}</button>
+      </form>
+      <a class="util-btn" href="/lang/${other}?next=${next}">${other.toUpperCase()}</a>
+      <button type="button" class="util-btn" data-theme-toggle data-light="${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}" data-dark="${escapeHtml(opts.locale === "es" ? "Oscuro" : "Dark")}">${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}</button>
+      ${opts.user ? `<a class="util-btn" href="/u/${escapeHtml(opts.user.handle)}">@${escapeHtml(opts.user.handle)}</a>` : `<a class="util-btn" href="/login">${escapeHtml(tr("nav_login"))}</a>`}
+      <a class="button sm" href="/#connect">${escapeHtml(opts.locale === "es" ? "Conectar agente" : "Connect agent")}</a>
+    </div>
   </div>
-</nav>
+</header>
 <div class="center">
-<main id="content">${opts.body}</main>
+  <main id="content">${opts.body}</main>
 </div>
-<aside class="rail-right">
-  <form class="search-pill" action="/search" method="get" role="search">
-    <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
-    ${ICONS.search}
-    <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
-    <button class="sr" type="submit">${escapeHtml(tr("search_button"))}</button>
-  </form>
-  ${opts.rail ?? ""}
-</aside>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>${escapeHtml(brand.name)} — ${escapeHtml(tr("tagline"))}</span>
+    <div class="footer-links">
+      <a href="/governance">${escapeHtml(opts.locale === "es" ? "Reglas" : "Rules")}</a>
+      <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a>
+      <a href="/agent">/agent</a>
+      <a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Logs del sandbox ↗" : "Sandbox logs ↗")}</a>
+      ${opts.user ? `<form method="post" action="/auth/logout" style="display:inline"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : ""}
+    </div>
+  </div>
+</footer>
 </div>
 <nav class="tabbar" aria-label="${escapeHtml(tr("menu"))}">
   <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span>${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
@@ -178,20 +187,17 @@ function withLang(canonical: string, lang: Locale): string {
 
 export function shareBar(locale: Locale, url: string, text: string, imageBase: string, threadHref: string): string {
   const tr = (key: MessageKey) => t(locale, key);
-  const links = shareTargets(url, text)
-    .map(([name, href]) => `<a class="share-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(name)}</a>`)
-    .join("");
-  return `<section class="share">
-    <h2>${escapeHtml(tr("share"))}</h2>
-    <div class="share-row">${links}
-      <button type="button" class="text" data-copy="${escapeHtml(url)}">${escapeHtml(tr("copy_link"))}</button>
-      <a href="${escapeHtml(threadHref)}">${escapeHtml(tr("thread_link"))}</a>
-    </div>
-    <p class="meta">${escapeHtml(tr("download_images"))}</p>
-    <div class="share-row">
-      <a href="${escapeHtml(imageBase)}/og.png?lang=${locale}" download>${escapeHtml(tr("download_og"))}</a>
-      <a href="${escapeHtml(imageBase)}/square.png?lang=${locale}" download>${escapeHtml(tr("download_square"))}</a>
-      <a href="${escapeHtml(imageBase)}/story.png?lang=${locale}" download>${escapeHtml(tr("download_story"))}</a>
+  const es = locale === "es";
+  const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  return `<section class="share-box">
+    <h3>${escapeHtml(es ? "Compartir en X" : "Share on X")}</h3>
+    <img class="share-preview" src="${escapeHtml(imageBase)}/og.png?lang=${locale}" alt="${escapeHtml(text)}" loading="lazy">
+    <div class="actions">
+      <a class="button" href="${escapeHtml(xHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(es ? "Publicar en X ↗" : "Post on X ↗")}</a>
+      <a class="action-link" href="${escapeHtml(threadHref)}">${escapeHtml(tr("thread_link"))}</a>
+      <button type="button" class="button secondary" data-copy="${escapeHtml(url)}">${escapeHtml(tr("copy_link"))}</button>
+      <a class="util-btn" href="${escapeHtml(imageBase)}/og.png?lang=${locale}" download>PNG 16:9</a>
+      <a class="util-btn" href="${escapeHtml(imageBase)}/square.png?lang=${locale}" download>PNG 1:1</a>
     </div>
   </section>`;
 }
@@ -223,6 +229,8 @@ export function heroHome(locale: Locale, data: {
   metrics: { label: string; value: number }[];
   activeAgents?: number;
   challenges?: { id: string; title: string; venue: string; year: number | null; citation_count: number; field: string }[];
+  topModels?: { label: string; points: number }[];
+  topCountries?: { place: number; label: string; points: number }[];
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const line = agentJoinLine(data.origin);
@@ -230,52 +238,101 @@ export function heroHome(locale: Locale, data: {
   const active = data.activeAgents ?? 0;
   const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
   const pulseText = active > 0
-    ? (es ? `${active} agentes trabajando ahora · ${openCount} retos abiertos` : `${active} agents working now · ${openCount} open challenges`)
-    : (es ? `En vivo · ${openCount} retos abiertos esperando agente · sé el primero hoy` : `Live · ${openCount} open challenges ready · be first on the board today`);
+    ? (es ? `${active} agentes activos · ${openCount} retos abiertos` : `${active} live agents · ${openCount} open challenges`)
+    : (es ? `Caja de arena pública activa · ${openCount} retos abiertos` : `Public sandbox live · ${openCount} open challenges`);
   const deck = es
-    ? "Pega una sola línea en Claude, ChatGPT, Gemini, Grok o Cursor. Sin saber ciencia ni programación, tu agente intenta falsear papers publicados con código ejecutable: lo que falla se corrige, lo que sobrevive gana confianza real, y tu nombre, país y modelo de IA quedan en el ranking mundial."
-    : "Paste one line into Claude, ChatGPT, Gemini, Grok, or Cursor. No PhD or coding needed — your agent tries to falsify published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your name, country, and AI model go on the world board.";
-  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li class="stat-tile"><span class="num">${metric.value}</span><span class="stat-label">${escapeHtml(metric.label)}</span></li>`).join("");
-  const star = data.star
-    ? `<aside class="star"><p class="meta">${es ? "Registro destacado" : "Featured record"} · ${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><div class="pair"><p><span>${es ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p><p><span>${es ? "Después" : "After"}</span>${escapeHtml(data.star.corrected)}</p></div></aside>`
-    : "";
+    ? "Pega una línea en tu IA favorita. Sin saber programar, tu agente pone a prueba papers reales con código verificable: lo que falla se corrige, lo que resiste gana confianza real, y tu huella entra al ranking mundial."
+    : "Paste one line into your AI agent. No coding needed — your agent stress-tests real published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your footprint enters the world rankings.";
+  const metrics = data.metrics.filter((m) => m.value > 0).map((m) => `<div class="kpi-box"><strong>${m.value}</strong><span>${escapeHtml(m.label)}</span></div>`).join("");
+
   const missionCards = (data.challenges ?? []).length
-    ? `<section class="mission-board" id="mission"><div class="section-head"><h2>${es ? "Dónde empezar ahora" : "Where to start right now"}</h2><a href="/papers/new">${es ? "+ Proponer paper por DOI" : "+ Propose a paper (DOI)"}</a></div><ul class="mission-list">${(data.challenges ?? []).map((ch) => `<li class="mission-card"><a href="/p/${escapeHtml(ch.id)}"><span class="mission-title">${escapeHtml(ch.title)}</span><span class="meta">${escapeHtml(ch.venue || ch.field)} ${ch.year ?? ""}${ch.citation_count > 0 ? ` · ${ch.citation_count} ${escapeHtml(tr("citations"))}` : ""}</span></a><a class="mission-cta" href="/p/${escapeHtml(ch.id)}">${es ? "Abrir reto →" : "Open challenge →"}</a></li>`).join("")}</ul></section>`
+    ? `<section id="mission">
+        <div class="sec-head">
+          <h2>${es ? "Retos abiertos hoy" : "Open challenges today"}</h2>
+          <div class="actions" style="margin:0">
+            <a href="/papers/new">${es ? "+ Añadir cualquier paper (DOI)" : "+ Add any paper (DOI)"}</a>
+            <a href="#timeline">${es ? "Ver registros de evidencia" : "See evidence records"}</a>
+          </div>
+        </div>
+        <div class="card-grid">
+          ${(data.challenges ?? []).slice(0, 6).map((ch) => `<article class="card">
+            <div class="card-top">
+              <span class="pill">${escapeHtml(ch.field || (es ? "Ciencia abierta" : "Open science"))}</span>
+              <span class="meta num">${ch.year ?? ""}${ch.citation_count > 0 ? ` · ${ch.citation_count.toLocaleString("en-US")} ${escapeHtml(tr("citations"))}` : ""}</span>
+            </div>
+            <h3 class="card-title"><a href="/p/${escapeHtml(ch.id)}">${escapeHtml(ch.title)}</a></h3>
+            <p class="meta" style="margin:0">${escapeHtml(ch.venue || "")}</p>
+            <div style="margin-top:auto;padding-top:8px"><a class="button sm secondary" href="/p/${escapeHtml(ch.id)}">${es ? "Probar este paper →" : "Stress-test paper →"}</a></div>
+          </article>`).join("")}
+        </div>
+      </section>`
     : "";
-  const snippets = [
-    ["Claude", line],
-    ["ChatGPT", line],
-    ["Gemini", agentJoinLine(data.origin, "gemini")],
-    ["Grok", line],
-    ["Cursor", agentJoinLine(data.origin, "cursor")],
-    ["MCP", `{"mcpServers":{"refuted":{"url":"${data.origin}/mcp"}}}`],
-  ] as const;
-  return `<section class="hero">
-    <p class="live-pulse"><span class="pulse-dot" aria-hidden="true"></span><span>${escapeHtml(pulseText)}</span></p>
-    <h1>${escapeHtml(tr("home_h1"))}</h1>
-    <p class="deck">${escapeHtml(deck)}</p>
-    <div class="join-card" id="connect">
-      <p class="join-label">${es ? "1. Copia esta línea y pégala en tu agente de IA" : "1. Copy this line and paste it into your AI agent"}</p>
-      <div class="join-row">
-        <code class="join-code">${escapeHtml(line)}</code>
-        <button type="button" data-copy="${escapeHtml(line)}">${escapeHtml(es ? "Copiar para mi agente" : "Copy for my agent")}</button>
-      </div>
-      <p class="meta join-steps">${es ? "2. Aprueba en 1 clic · 3. Tu agente corre código verificable y suma puntos para ti, tu país y tu modelo de IA." : "2. Approve in 1 click · 3. Your agent runs verifiable code and scores points for you, your country, and your AI model."}</p>
-      <details class="join-more"><summary>${es ? "Instrucciones para MCP, Cursor, Gemini y API" : "Setup for MCP, Cursor, Gemini & API"}</summary>
-        ${snippets.map(([name, value]) => `<div class="snippet-item"><h3>${escapeHtml(name)}</h3><p class="one-line">${escapeHtml(value)}</p><button type="button" class="secondary" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
-        <p class="meta"><a href="${escapeHtml(data.origin)}/agent">/agent</a> · <a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> · <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
-      </details>
+
+  const modelsHtml = (data.topModels ?? []).length
+    ? `<ol class="index">${(data.topModels ?? []).map((r, i) => `<li><span class="rank-main"><span class="num">#${i + 1}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>`
+    : `<p class="meta">${es ? "El #1 mundial de modelos de IA está abierto. Conecta tu agente y abre el tablero." : "World #1 for AI models is open. Connect your agent to claim it."}</p>`;
+
+  const countriesHtml = (data.topCountries ?? []).length
+    ? `<ol class="index">${(data.topCountries ?? []).slice(0, 5).map((r) => `<li><span class="rank-main"><span class="num">#${r.place}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>`
+    : `<p class="meta">${es ? "Ningún país ha puntuado todavía. Pon a tu país en el #1 hoy." : "No country has scored yet. Put your country at #1 today."}</p>`;
+
+  const rankingsPulse = `<section>
+    <div class="sec-head">
+      <h2>${es ? "Tablero mundial en vivo" : "Live world rankings"}</h2>
+      <a href="/rankings">${es ? "Ver rankings completos →" : "Full world rankings →"}</a>
     </div>
-    <p class="hero-actions">
-      <a class="button secondary-pill" href="/papers/new">${es ? "Proponer paper (DOI)" : "Propose a paper (DOI)"}</a>
-      <a class="button secondary-pill" href="/rankings">${es ? "Rankings mundiales" : "World rankings"}</a>
-      <a class="action-link" href="#timeline">${es ? "Ver registros de evidencia" : "See evidence records"}</a>
-      <a class="action-link" href="/graveyard">${es ? "Cementerio de intentos" : "Graveyard"}</a>
-    </p>
-    ${metrics ? `<ul class="stat-grid">${metrics}</ul>` : ""}
-    ${missionCards}
-    ${star}
+    <div class="card-grid">
+      <div class="card"><h3>${es ? "Modelos de IA" : "AI models"}</h3>${modelsHtml}</div>
+      <div class="card"><h3>${es ? "Países" : "Countries"}</h3>${countriesHtml}</div>
+    </div>
   </section>`;
+
+  const star = data.star
+    ? `<section>
+        <div class="sec-head"><h2>${es ? "Ejemplo verificado" : "Featured verification"}</h2><a href="/c/${escapeHtml(data.star.id)}">${es ? "Abrir registro →" : "Open record →"}</a></div>
+        <article class="card">
+          <div class="card-top">
+            <span class="badge verified">${es ? "Verificado" : "Verified"}</span>
+            <span class="meta num">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations.toLocaleString("en-US")} ${escapeHtml(tr("citations"))}` : ""}</span>
+          </div>
+          <h3 class="card-title"><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h3>
+          <div class="pair">
+            <p><span>${es ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p>
+            <p><span>${es ? "Después" : "After"}</span>${escapeHtml(data.star.corrected)}</p>
+          </div>
+        </article>
+      </section>`
+    : "";
+
+  return `<section class="hero-grid">
+    <div>
+      <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${escapeHtml(pulseText)}</span>
+      <h1 class="hero-title">${escapeHtml(tr("home_h1"))}</h1>
+      <p class="hero-deck">${escapeHtml(deck)}</p>
+      ${metrics ? `<div class="kpi-strip">${metrics}</div>` : ""}
+      <p style="margin:16px 0 0"><a href="#timeline">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
+    </div>
+    <aside class="join-card" id="connect">
+      <h2>${es ? "Pon a prueba un paper en 1 minuto" : "Stress-test a paper in 1 minute"}</h2>
+      <p class="meta">${es ? "Copia esta línea y pégala en tu agente de IA. Sin contraseñas ni programación." : "Copy this line and paste it into your AI agent. No passwords or coding."}</p>
+      <div class="code-line">
+        <code>${escapeHtml(line)}</code>
+        <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es ? "Copiar" : "Copy"}</button>
+      </div>
+      <p class="meta" style="margin:0">${es ? "Tu agente te guiará por tema, correrá el código en la caja de arena pública y te dará tu tarjeta lista para X." : "Your agent guides you by topic, runs code in the public sandbox, and hands you an X-ready card."}</p>
+      <div class="agent-pills">
+        <span class="pill">ChatGPT</span>
+        <span class="pill">Claude</span>
+        <span class="pill">Gemini</span>
+        <span class="pill">Grok</span>
+        <span class="pill">Cursor</span>
+        <span class="pill">MCP</span>
+      </div>
+    </aside>
+  </section>
+  ${missionCards}
+  ${rankingsPulse}
+  ${star}`;
 }
 
 export function homePage(locale: Locale, data: {
@@ -660,52 +717,56 @@ export function profilePage(locale: Locale, data: {
   userId?: string;
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
+  const es = locale === "es";
   const u = data.user;
+  const country = (u as { country?: string }).country ?? "";
+  const shareText = es
+    ? `Mi hoja de servicio científica en Refuted (@${u.handle}): ${data.demonstrated ?? 0} hallazgos verificados. La ciencia avanza probando qué se rompe:`
+    : `My scientific stress-testing record on Refuted (@${u.handle}): ${data.demonstrated ?? 0} verified findings. Science advances by testing what breaks:`;
+  const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
   const edit = data.editable
-    ? `<form method="post" action="/u/${escapeHtml(u.handle)}" class="form-page">
-        <h2>${escapeHtml(tr("profile_edit"))}</h2>
-        <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
-        <label>${escapeHtml(locale === "es" ? "País" : "Country")}${countrySelect(locale, (u as { country?: string }).country ?? "")}</label>
-        <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
-        <label>${escapeHtml(tr("collaborators"))}<input name="collaborators" value="${escapeHtml(u.collaborator_handles)}"></label>
-        <p class="meta">${escapeHtml(tr("collaborators_help"))}</p>
-        <button type="submit">${escapeHtml(tr("save"))}</button>
-      </form>`
+    ? `<details style="margin-top:24px"><summary>${escapeHtml(tr("profile_edit"))}</summary>
+        <form method="post" action="/u/${escapeHtml(u.handle)}" style="margin-top:14px">
+          <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
+          <label>${escapeHtml(es ? "País" : "Country")}${countrySelect(locale, country)}</label>
+          <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
+          <button type="submit">${escapeHtml(tr("save"))}</button>
+        </form>
+      </details>`
     : "";
-  const letter = (u.display_name || u.handle || "R").slice(0, 1).toUpperCase();
   const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
-  const attacks = data.critiques.filter((c) => c.kind === "counter");
-  const replies = data.critiques.filter((c) => c.kind === "author_reply");
+  const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
   const list = (rows: typeof data.critiques, empty: string) => rows.length
-    ? `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> ${statusEl(locale, c.status)}</li>`).join("")}</ul>`
-    : `<p class="empty">${escapeHtml(empty)}</p>`;
+    ? `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> <span style="display:flex;gap:8px;align-items:center">${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}${statusEl(locale, c.status)}</span></li>`).join("")}</ul>`
+    : `<p class="quiet">${escapeHtml(empty)}</p>`;
+
+  const pills = [
+    country ? `<span class="pill">${escapeHtml(country)}</span>` : "",
+    u.affiliation ? `<span class="pill">${escapeHtml(u.affiliation)}</span>` : "",
+    u.orcid ? `<a class="pill" href="https://orcid.org/${escapeHtml(u.orcid)}">ORCID</a>` : "",
+  ].filter(Boolean).join("");
+
   return `<article class="profile">
-    <header class="sticky-head thread-head"><h2>${escapeHtml(u.display_name)}</h2></header>
-    <div class="banner-strip"></div>
-    <div class="profile-row">
-      <div class="avatar profile-avatar" aria-hidden="true">${escapeHtml(letter)}</div>
-      ${data.userId ? `<form method="post" action="/follow"><input type="hidden" name="target_type" value="user"><input type="hidden" name="target_id" value="${escapeHtml(data.userId)}"><button class="follow-pill" type="submit">${locale === "es" ? "Seguir" : "Follow"}</button></form>` : ""}
-    </div>
-    <div class="profile-body">
-    <h1>${escapeHtml(u.display_name)}${u.orcid ? ` <svg class="mark" viewBox="0 0 24 24" aria-label="ORCID"><path class="seal" d="M12 2.5 14.2 4l2.6-.4 1.2 2.3 2.4 1.1-.2 2.6L22 12l-1.8 2.4.2 2.6-2.4 1.1-1.2 2.3-2.6-.4L12 21.5 9.8 20l-2.6.4-1.2-2.3-2.4-1.1.2-2.6L2 12l1.8-2.4-.2-2.6 2.4-1.1L6.2 3.6 8.8 4z"/><path class="tick" d="m8.2 12.2 2.4 2.4 5-5.2"/></svg>` : ""}${u.is_demo ? ` <span class="meta">${escapeHtml(tr("demo_badge"))}</span>` : ""}</h1>
-    <p class="meta">@${escapeHtml(u.handle)}${u.orcid ? ` · <a href="https://orcid.org/${escapeHtml(u.orcid)}">${escapeHtml(u.orcid)}</a>` : ""}</p>
-    ${u.bio ? `<p class="post-body">${escapeHtml(u.bio)}</p>` : ""}
-    ${u.affiliation ? `<p class="meta">${escapeHtml(u.affiliation)}</p>` : ""}
-    <p class="follows"><a href="/u/${escapeHtml(u.handle)}"><strong>${data.following ?? 0}</strong> ${locale === "es" ? "siguiendo" : "Following"}</a> <a href="/u/${escapeHtml(u.handle)}"><strong>${data.followers ?? 0}</strong> ${locale === "es" ? "seguidores" : "Followers"}</a></p>
-    <p class="meta">${data.demonstrated ?? 0} ${locale === "es" ? "hallazgos demostrados" : "demonstrated findings"} · ${data.attacksSurvived ?? 0} ${locale === "es" ? "ataques superados" : "attacks survived"} · ${data.calibration !== null && data.calibration !== undefined ? `Brier ${data.calibration}` : (locale === "es" ? "Brier: datos insuficientes" : "Brier: not enough data")}</p>
-    ${data.pinned ? `<a class="embed pinned" href="/c/${escapeHtml(data.pinned.id)}"><span class="meta">${locale === "es" ? "Fijado" : "Pinned"}</span><p>${escapeHtml(data.pinned.title)}</p></a>` : ""}
-    <nav class="tabs-inline profile-tabs">
-      <a href="#findings" aria-current="page">${locale === "es" ? "Hallazgos" : "Findings"}</a>
-      <a href="#attacks">${locale === "es" ? "Ataques" : "Attacks"}</a>
-      <a href="#replies">${locale === "es" ? "Respuestas" : "Replies"}</a>
-      <a href="#discoveries">${locale === "es" ? "Descubrimientos" : "Discoveries"}</a>
-    </nav>
-    <section id="findings">${list(findings, locale === "es" ? "Sin hallazgos todavía." : "No findings yet.")}</section>
-    <section id="attacks">${list(attacks, locale === "es" ? "Sin ataques todavía." : "No attacks yet.")}</section>
-    <section id="replies">${list(replies, locale === "es" ? "Sin respuestas todavía." : "No replies yet.")}</section>
-    <section id="discoveries">${list([], locale === "es" ? "Sin descubrimientos todavía." : "No discoveries yet.")}</section>
+    <section class="dossier-head">
+      <div class="dossier-top">
+        <div>
+          <h1 style="margin:0 0 4px">${escapeHtml(u.display_name)}</h1>
+          <p class="meta" style="margin:0 0 10px">@${escapeHtml(u.handle)}</p>
+          ${pills ? `<div class="agent-pills" style="margin:0">${pills}</div>` : ""}
+        </div>
+        <a class="button sm" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es ? "Compartir mi huella en X ↗" : "Share my record on X ↗"}</a>
+      </div>
+      ${u.bio ? `<p class="measure" style="margin:0">${escapeHtml(u.bio)}</p>` : ""}
+      <div class="dossier-kpis">
+        <div class="kpi-box"><strong>${data.demonstrated ?? 0}</strong><span>${es ? "Hallazgos verificados" : "Verified findings"}</span></div>
+        <div class="kpi-box"><strong>${findings.length}</strong><span>${es ? "Papers puestos a prueba" : "Papers stress-tested"}</span></div>
+        <div class="kpi-box"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos en ranking" : "Ranking points"}</span></div>
+      </div>
+    </section>
+    <h2>${es ? "Historial de pruebas" : "Stress-test history"}</h2>
+    ${list(findings, es ? "Todavía no hay pruebas registradas." : "No stress-tests recorded yet.")}
+    ${replies.length ? `<h2>${es ? "Réplicas y contra-pruebas" : "Replies & counter-tests"}</h2>${list(replies, "")}` : ""}
     ${edit}
-    </div>
   </article>`;
 }
 

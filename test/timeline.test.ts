@@ -55,7 +55,7 @@ describe("timeline", () => {
     expect(html).toContain("shell");
     expect(html).toContain("sticky-head");
     expect(html).toContain("search-pill");
-    expect(html).toContain("rail-left");
+    expect(html).toContain("topbar");
     expect(html).toContain("tabbar");
     expect(html).not.toContain("{retractions}");
   });

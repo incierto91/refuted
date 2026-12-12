@@ -401,39 +401,6 @@ export function createApp(deps: Deps) {
     );
     const activeLeaseRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE expires_at > ?", [now().toISOString()]);
     const activeAgents = Number(activeLeaseRow?.n ?? 0);
-    const hero = heroHome(locale, {
-        origin: origin(c),
-        activeAgents,
-        challenges,
-        star: await (async () => {
-          const row = await db.get<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; citation_count: number }>(
-            `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
-             FROM critiques c JOIN papers p ON p.id = c.paper_id
-             WHERE instr(c.prescreen_json, 'gilardi-scoring') > 0 LIMIT 1`,
-          );
-          return row
-            ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count }
-            : null;
-        })(),
-        metrics: await (async () => {
-          const openCh = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
-          const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
-          const records = await db.get<{ n: number }>(
-            `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
-             AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`,
-          );
-          const retractions = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
-          return [
-            { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(openCh?.n ?? 0) },
-            { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
-            { label: locale === "es" ? "registros históricos" : "historical records", value: Number(records?.n ?? 0) },
-            { label: locale === "es" ? "retractaciones citadas" : "cited retractions", value: Number(retractions?.n ?? 0) },
-          ];
-        })(),
-      });
-    const tab = c.req.query("tab") === "following" || c.req.query("tab") === "latest" ? c.req.query("tab")! : "foryou";
-    const posts = await timeline(db, { tab: tab as "foryou" | "following" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
-    const feed = timelineHtml(locale, posts, now(), origin(c), tab);
     const since30 = new Date(now().getTime() - 30 * 86400000).toISOString();
     const topModels = await db.all<{ label: string; points: number }>(
       `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, ROUND(SUM(e.points), 1) AS points
@@ -443,37 +410,46 @@ export function createApp(deps: Deps) {
       [since30],
     );
     const topCountries = await groupedRanks(db, "country", since30);
-    const people = await db.all<{ handle: string; display_name: string }>(
-      "SELECT handle, display_name FROM users WHERE is_demo = 0 AND handle != ? LIMIT 5",
-      [user?.handle ?? ""],
-    );
-    const today = now().toISOString().slice(0, 10);
-    const events = await db.all<{ summary: string }>(
-      `SELECT ${locale === "es" ? "summary_es" : "summary_en"} AS summary FROM activity WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5`,
-      [`${today}T00:00:00.000Z`],
-    );
-    const card = (title: string, inner: string) => `<section class="side-card"><h2>${escapeHtml(title)}</h2>${inner}</section>`;
-    const aiBoardInner = topModels.length
-      ? `<ol class="index">${topModels.map((row, i) => `<li><span class="num">#${i + 1}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol><p class="meta"><a href="/rankings">${locale === "es" ? "Ver ranking completo →" : "Full world rankings →"}</a></p>`
-      : `<p class="meta">${locale === "es" ? "Ningún modelo de IA ha reclamado el #1 todavía. Conecta Claude, ChatGPT, Gemini o Grok y abre el tablero." : "No AI model has claimed #1 yet. Connect Claude, ChatGPT, Gemini, or Grok to open the board."}</p><p class="meta"><a href="#connect">${locale === "es" ? "Conectar mi agente →" : "Connect my agent →"}</a></p>`;
-    const countryCard = topCountries.length
-      ? card(locale === "es" ? "Top países" : "Top countries", `<ol class="index">${topCountries.slice(0, 5).map((row) => `<li><span class="num">#${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`)
-      : "";
-    const proposeCard = card(
-      locale === "es" ? "Propón un paper" : "Propose a paper",
-      `<p class="meta">${locale === "es" ? "¿Conoces un paper influyente que deba ponerse a prueba? Pega su DOI en 30 segundos." : "Know a high-impact paper that should be stress-tested? Paste its DOI in 30 seconds."}</p><p><a class="button" href="/papers/new">${locale === "es" ? "Añadir por DOI" : "Add by DOI"}</a></p>`,
-    );
-    const rail = [
-      card(locale === "es" ? "Ranking de modelos de IA" : "AI models ranking", aiBoardInner),
-      countryCard,
-      proposeCard,
-    ].join("");
+    const hero = heroHome(locale, {
+      origin: origin(c),
+      activeAgents,
+      challenges,
+      topModels,
+      topCountries,
+      star: await (async () => {
+        const row = await db.get<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; citation_count: number }>(
+          `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
+           FROM critiques c JOIN papers p ON p.id = c.paper_id
+           WHERE instr(c.prescreen_json, 'gilardi-scoring') > 0 LIMIT 1`,
+        );
+        return row
+          ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count }
+          : null;
+      })(),
+      metrics: await (async () => {
+        const openCh = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
+        const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
+        const records = await db.get<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
+           AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`,
+        );
+        const retractions = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
+        return [
+          { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(openCh?.n ?? 0) },
+          { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
+          { label: locale === "es" ? "registros" : "records", value: Number(records?.n ?? 0) },
+          { label: locale === "es" ? "retractaciones" : "retractions", value: Number(retractions?.n ?? 0) },
+        ];
+      })(),
+    });
+    const tab = c.req.query("tab") === "latest" ? "latest" : "foryou";
+    const posts = await timeline(db, { tab: tab as "foryou" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
+    const feed = timelineHtml(locale, posts, now(), origin(c), tab);
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
       description: truncateSentence(t(locale, "home_sub"), 180),
-      body: `<div class="feed-main">${hero}${effectsHtml}${feed}</div>`,
+      body: `<div class="feed-main">${hero}${feed}${effectsHtml}</div>`,
       image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
-      rail,
     });
   });
 
