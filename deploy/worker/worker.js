@@ -7440,7 +7440,7 @@ function createApp(deps2) {
       if (!discovery || !author) return new Response("not found", { status: 404 });
       const claims = JSON.parse(discovery.claims_json);
       const novelty = noveltyLabel(discovery.novelty || "unchecked", locale);
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -7461,7 +7461,7 @@ function createApp(deps2) {
       const paper2 = critique ? await db.get("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : void 0;
       const author = critique ? await db.get("SELECT * FROM users WHERE id = ?", [critique.author_id]) : void 0;
       if (!critique || !paper2 || !author) return new Response("not found", { status: 404 });
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -7480,7 +7480,7 @@ function createApp(deps2) {
     if (kind === "u") {
       const user = await db.get("SELECT * FROM users WHERE handle = ?", [id]);
       if (!user) return new Response("not found", { status: 404 });
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -7499,7 +7499,7 @@ function createApp(deps2) {
     const paper = await db.get("SELECT * FROM papers WHERE id = ?", [id]);
     if (!paper) return new Response("not found", { status: 404 });
     const claim = await db.get("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
-    return png(cardSvg({
+    return png(c, cardSvg({
       variant: variant === "square" || variant === "story" ? variant : "og",
       locale,
       brand: brand.name,
@@ -7521,7 +7521,7 @@ function createApp(deps2) {
     const handle = c.req.param("handle");
     const badge = decodeURIComponent(c.req.param("badge"));
     const variant = c.req.param("variant").replace(".png", "");
-    return png(cardSvg({
+    return png(c, cardSvg({
       variant: variant === "square" || variant === "story" ? variant : "og",
       locale,
       brand: brand.name,
@@ -7538,12 +7538,15 @@ function createApp(deps2) {
     }));
   }
   __name(renderBadge, "renderBadge");
-  async function png(svg) {
+  async function png(c, svg) {
     const size = cardSize("og");
     const bytes = await deps2.renderPng(svg, size.width);
     const body = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    const etag = `"${await sha256Hex(new TextDecoder().decode(body.slice(0, 64)) + String(body.length))}"`;
-    return new Response(body, { headers: { "content-type": deps2.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag } });
+    const digest2 = new Uint8Array(await crypto.subtle.digest("SHA-256", body.slice().buffer));
+    const etag = `"${[...digest2].map((byte) => byte.toString(16).padStart(2, "0")).join("")}"`;
+    const headers = { "content-type": deps2.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag };
+    if (c.req.header("if-none-match") === etag) return new Response(null, { status: 304, headers });
+    return new Response(body, { headers });
   }
   __name(png, "png");
   async function takeRunSlot(user, pkg) {
@@ -8094,86 +8097,647 @@ var MIGRATION_0010_SQL = "-- Idempotent. Reattribute publisher-cited retractions
 // src/db/migration-0011.ts
 var MIGRATION_0011_SQL = "-- Idempotent. Publisher retractions do not carry another paper's before/after numbers.\n-- No LIKE or GLOB patterns.\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = '',\n    plain_summary = REPLACE(\n      plain_summary,\n      'This demonstration account is not the people who found the problem.',\n      'This record cites the publisher. It is not a new measurement.'\n    )\nWHERE id IN ('edt3p481', 'sc8xwftk', 'pbfrjpq2', 'nr8zsj4q', 'ec7nbpnw');\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = ''\nWHERE id IN (\n  SELECT c.id FROM critiques c\n  JOIN critiques other\n    ON other.original_result = c.original_result\n   AND other.corrected_result = c.corrected_result\n   AND other.id != c.id\n  WHERE c.original_result != ''\n    AND EXISTS (\n      SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction'\n    )\n);\n";
 
-// src/lib/png-card.ts
-var WIDTH = 1200;
-var HEIGHT = 630;
-function crc322(data) {
-  let crc = 4294967295;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ 3988292384 & -(crc & 1);
+// node_modules/@resvg/resvg-wasm/index.mjs
+var wasm;
+var heap = new Array(128).fill(void 0);
+heap.push(void 0, null, true, false);
+var heap_next = heap.length;
+function addHeapObject(obj) {
+  if (heap_next === heap.length)
+    heap.push(heap.length + 1);
+  const idx = heap_next;
+  heap_next = heap[idx];
+  heap[idx] = obj;
+  return idx;
+}
+__name(addHeapObject, "addHeapObject");
+function getObject(idx) {
+  return heap[idx];
+}
+__name(getObject, "getObject");
+function dropObject(idx) {
+  if (idx < 132)
+    return;
+  heap[idx] = heap_next;
+  heap_next = idx;
+}
+__name(dropObject, "dropObject");
+function takeObject(idx) {
+  const ret = getObject(idx);
+  dropObject(idx);
+  return ret;
+}
+__name(takeObject, "takeObject");
+var WASM_VECTOR_LEN = 0;
+var cachedUint8Memory0 = null;
+function getUint8Memory0() {
+  if (cachedUint8Memory0 === null || cachedUint8Memory0.byteLength === 0) {
+    cachedUint8Memory0 = new Uint8Array(wasm.memory.buffer);
   }
-  return (crc ^ 4294967295) >>> 0;
+  return cachedUint8Memory0;
 }
-__name(crc322, "crc32");
-function chunk(type, data) {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  out.set(new TextEncoder().encode(type), 4);
-  out.set(data, 8);
-  const crc = crc322(out.subarray(4, 8 + data.length));
-  view.setUint32(8 + data.length, crc);
-  return out;
+__name(getUint8Memory0, "getUint8Memory0");
+var cachedTextEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder("utf-8") : { encode: /* @__PURE__ */ __name(() => {
+  throw Error("TextEncoder not available");
+}, "encode") };
+var encodeString = typeof cachedTextEncoder.encodeInto === "function" ? function(arg, view) {
+  return cachedTextEncoder.encodeInto(arg, view);
+} : function(arg, view) {
+  const buf = cachedTextEncoder.encode(arg);
+  view.set(buf);
+  return {
+    read: arg.length,
+    written: buf.length
+  };
+};
+function passStringToWasm0(arg, malloc, realloc) {
+  if (realloc === void 0) {
+    const buf = cachedTextEncoder.encode(arg);
+    const ptr2 = malloc(buf.length, 1) >>> 0;
+    getUint8Memory0().subarray(ptr2, ptr2 + buf.length).set(buf);
+    WASM_VECTOR_LEN = buf.length;
+    return ptr2;
+  }
+  let len = arg.length;
+  let ptr = malloc(len, 1) >>> 0;
+  const mem = getUint8Memory0();
+  let offset = 0;
+  for (; offset < len; offset++) {
+    const code = arg.charCodeAt(offset);
+    if (code > 127)
+      break;
+    mem[ptr + offset] = code;
+  }
+  if (offset !== len) {
+    if (offset !== 0) {
+      arg = arg.slice(offset);
+    }
+    ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+    const view = getUint8Memory0().subarray(ptr + offset, ptr + len);
+    const ret = encodeString(arg, view);
+    offset += ret.written;
+    ptr = realloc(ptr, len, offset, 1) >>> 0;
+  }
+  WASM_VECTOR_LEN = offset;
+  return ptr;
 }
-__name(chunk, "chunk");
-function rect(pixels, x, y, w, h, color) {
-  for (let yy = y; yy < y + h && yy < HEIGHT; yy++) {
-    if (yy < 0) continue;
-    for (let xx = x; xx < x + w && xx < WIDTH; xx++) {
-      if (xx < 0) continue;
-      const i = (yy * WIDTH + xx) * 3;
-      pixels[i] = color[0];
-      pixels[i + 1] = color[1];
-      pixels[i + 2] = color[2];
+__name(passStringToWasm0, "passStringToWasm0");
+function isLikeNone(x) {
+  return x === void 0 || x === null;
+}
+__name(isLikeNone, "isLikeNone");
+var cachedInt32Memory0 = null;
+function getInt32Memory0() {
+  if (cachedInt32Memory0 === null || cachedInt32Memory0.byteLength === 0) {
+    cachedInt32Memory0 = new Int32Array(wasm.memory.buffer);
+  }
+  return cachedInt32Memory0;
+}
+__name(getInt32Memory0, "getInt32Memory0");
+var cachedTextDecoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }) : { decode: /* @__PURE__ */ __name(() => {
+  throw Error("TextDecoder not available");
+}, "decode") };
+if (typeof TextDecoder !== "undefined") {
+  cachedTextDecoder.decode();
+}
+function getStringFromWasm0(ptr, len) {
+  ptr = ptr >>> 0;
+  return cachedTextDecoder.decode(getUint8Memory0().subarray(ptr, ptr + len));
+}
+__name(getStringFromWasm0, "getStringFromWasm0");
+function _assertClass(instance, klass) {
+  if (!(instance instanceof klass)) {
+    throw new Error(`expected instance of ${klass.name}`);
+  }
+  return instance.ptr;
+}
+__name(_assertClass, "_assertClass");
+function handleError(f, args) {
+  try {
+    return f.apply(this, args);
+  } catch (e) {
+    wasm.__wbindgen_exn_store(addHeapObject(e));
+  }
+}
+__name(handleError, "handleError");
+var BBoxFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry((ptr) => wasm.__wbg_bbox_free(ptr >>> 0));
+var BBox = class _BBox {
+  static {
+    __name(this, "_BBox");
+  }
+  static __wrap(ptr) {
+    ptr = ptr >>> 0;
+    const obj = Object.create(_BBox.prototype);
+    obj.__wbg_ptr = ptr;
+    BBoxFinalization.register(obj, obj.__wbg_ptr, obj);
+    return obj;
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    BBoxFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    wasm.__wbg_bbox_free(ptr);
+  }
+  /**
+  * @returns {number}
+  */
+  get x() {
+    const ret = wasm.__wbg_get_bbox_x(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * @param {number} arg0
+  */
+  set x(arg0) {
+    wasm.__wbg_set_bbox_x(this.__wbg_ptr, arg0);
+  }
+  /**
+  * @returns {number}
+  */
+  get y() {
+    const ret = wasm.__wbg_get_bbox_y(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * @param {number} arg0
+  */
+  set y(arg0) {
+    wasm.__wbg_set_bbox_y(this.__wbg_ptr, arg0);
+  }
+  /**
+  * @returns {number}
+  */
+  get width() {
+    const ret = wasm.__wbg_get_bbox_width(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * @param {number} arg0
+  */
+  set width(arg0) {
+    wasm.__wbg_set_bbox_width(this.__wbg_ptr, arg0);
+  }
+  /**
+  * @returns {number}
+  */
+  get height() {
+    const ret = wasm.__wbg_get_bbox_height(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * @param {number} arg0
+  */
+  set height(arg0) {
+    wasm.__wbg_set_bbox_height(this.__wbg_ptr, arg0);
+  }
+};
+var RenderedImageFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry((ptr) => wasm.__wbg_renderedimage_free(ptr >>> 0));
+var RenderedImage = class _RenderedImage {
+  static {
+    __name(this, "_RenderedImage");
+  }
+  static __wrap(ptr) {
+    ptr = ptr >>> 0;
+    const obj = Object.create(_RenderedImage.prototype);
+    obj.__wbg_ptr = ptr;
+    RenderedImageFinalization.register(obj, obj.__wbg_ptr, obj);
+    return obj;
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    RenderedImageFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    wasm.__wbg_renderedimage_free(ptr);
+  }
+  /**
+  * Get the PNG width
+  * @returns {number}
+  */
+  get width() {
+    const ret = wasm.renderedimage_width(this.__wbg_ptr);
+    return ret >>> 0;
+  }
+  /**
+  * Get the PNG height
+  * @returns {number}
+  */
+  get height() {
+    const ret = wasm.renderedimage_height(this.__wbg_ptr);
+    return ret >>> 0;
+  }
+  /**
+  * Write the image data to Uint8Array
+  * @returns {Uint8Array}
+  */
+  asPng() {
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      wasm.renderedimage_asPng(retptr, this.__wbg_ptr);
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      var r2 = getInt32Memory0()[retptr / 4 + 2];
+      if (r2) {
+        throw takeObject(r1);
+      }
+      return takeObject(r0);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+  }
+  /**
+  * Get the RGBA pixels of the image
+  * @returns {Uint8Array}
+  */
+  get pixels() {
+    const ret = wasm.renderedimage_pixels(this.__wbg_ptr);
+    return takeObject(ret);
+  }
+};
+var ResvgFinalization = typeof FinalizationRegistry === "undefined" ? { register: /* @__PURE__ */ __name(() => {
+}, "register"), unregister: /* @__PURE__ */ __name(() => {
+}, "unregister") } : new FinalizationRegistry((ptr) => wasm.__wbg_resvg_free(ptr >>> 0));
+var Resvg = class {
+  static {
+    __name(this, "Resvg");
+  }
+  __destroy_into_raw() {
+    const ptr = this.__wbg_ptr;
+    this.__wbg_ptr = 0;
+    ResvgFinalization.unregister(this);
+    return ptr;
+  }
+  free() {
+    const ptr = this.__destroy_into_raw();
+    wasm.__wbg_resvg_free(ptr);
+  }
+  /**
+  * @param {Uint8Array | string} svg
+  * @param {string | undefined} [options]
+  * @param {Array<any> | undefined} [custom_font_buffers]
+  */
+  constructor(svg, options, custom_font_buffers) {
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      var ptr0 = isLikeNone(options) ? 0 : passStringToWasm0(options, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+      var len0 = WASM_VECTOR_LEN;
+      wasm.resvg_new(retptr, addHeapObject(svg), ptr0, len0, isLikeNone(custom_font_buffers) ? 0 : addHeapObject(custom_font_buffers));
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      var r2 = getInt32Memory0()[retptr / 4 + 2];
+      if (r2) {
+        throw takeObject(r1);
+      }
+      this.__wbg_ptr = r0 >>> 0;
+      return this;
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+  }
+  /**
+  * Get the SVG width
+  * @returns {number}
+  */
+  get width() {
+    const ret = wasm.resvg_width(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * Get the SVG height
+  * @returns {number}
+  */
+  get height() {
+    const ret = wasm.resvg_height(this.__wbg_ptr);
+    return ret;
+  }
+  /**
+  * Renders an SVG in Wasm
+  * @returns {RenderedImage}
+  */
+  render() {
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      wasm.resvg_render(retptr, this.__wbg_ptr);
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      var r2 = getInt32Memory0()[retptr / 4 + 2];
+      if (r2) {
+        throw takeObject(r1);
+      }
+      return RenderedImage.__wrap(r0);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+  }
+  /**
+  * Output usvg-simplified SVG string
+  * @returns {string}
+  */
+  toString() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      wasm.resvg_toString(retptr, this.__wbg_ptr);
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      deferred1_0 = r0;
+      deferred1_1 = r1;
+      return getStringFromWasm0(r0, r1);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+      wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+  }
+  /**
+  * Calculate a maximum bounding box of all visible elements in this SVG.
+  *
+  * Note: path bounding box are approx values.
+  * @returns {BBox | undefined}
+  */
+  innerBBox() {
+    const ret = wasm.resvg_innerBBox(this.__wbg_ptr);
+    return ret === 0 ? void 0 : BBox.__wrap(ret);
+  }
+  /**
+  * Calculate a maximum bounding box of all visible elements in this SVG.
+  * This will first apply transform.
+  * Similar to `SVGGraphicsElement.getBBox()` DOM API.
+  * @returns {BBox | undefined}
+  */
+  getBBox() {
+    const ret = wasm.resvg_getBBox(this.__wbg_ptr);
+    return ret === 0 ? void 0 : BBox.__wrap(ret);
+  }
+  /**
+  * Use a given `BBox` to crop the svg. Currently this method simply changes
+  * the viewbox/size of the svg and do not move the elements for simplicity
+  * @param {BBox} bbox
+  */
+  cropByBBox(bbox) {
+    _assertClass(bbox, BBox);
+    wasm.resvg_cropByBBox(this.__wbg_ptr, bbox.__wbg_ptr);
+  }
+  /**
+  * @returns {Array<any>}
+  */
+  imagesToResolve() {
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      wasm.resvg_imagesToResolve(retptr, this.__wbg_ptr);
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      var r2 = getInt32Memory0()[retptr / 4 + 2];
+      if (r2) {
+        throw takeObject(r1);
+      }
+      return takeObject(r0);
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+  }
+  /**
+  * @param {string} href
+  * @param {Uint8Array} buffer
+  */
+  resolveImage(href, buffer) {
+    try {
+      const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+      const ptr0 = passStringToWasm0(href, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+      const len0 = WASM_VECTOR_LEN;
+      wasm.resvg_resolveImage(retptr, this.__wbg_ptr, ptr0, len0, addHeapObject(buffer));
+      var r0 = getInt32Memory0()[retptr / 4 + 0];
+      var r1 = getInt32Memory0()[retptr / 4 + 1];
+      if (r1) {
+        throw takeObject(r0);
+      }
+    } finally {
+      wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+  }
+};
+async function __wbg_load(module, imports) {
+  if (typeof Response === "function" && module instanceof Response) {
+    if (typeof WebAssembly.instantiateStreaming === "function") {
+      try {
+        return await WebAssembly.instantiateStreaming(module, imports);
+      } catch (e) {
+        if (module.headers.get("Content-Type") != "application/wasm") {
+          console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+        } else {
+          throw e;
+        }
+      }
+    }
+    const bytes = await module.arrayBuffer();
+    return await WebAssembly.instantiate(bytes, imports);
+  } else {
+    const instance = await WebAssembly.instantiate(module, imports);
+    if (instance instanceof WebAssembly.Instance) {
+      return { instance, module };
+    } else {
+      return instance;
     }
   }
 }
-__name(rect, "rect");
-function textsOf(svg) {
-  return [...svg.matchAll(/>([^<]{2,120})</g)].map((match2) => match2[1].replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+__name(__wbg_load, "__wbg_load");
+function __wbg_get_imports() {
+  const imports = {};
+  imports.wbg = {};
+  imports.wbg.__wbg_new_28c511d9baebfa89 = function(arg0, arg1) {
+    const ret = new Error(getStringFromWasm0(arg0, arg1));
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbindgen_memory = function() {
+    const ret = wasm.memory;
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_buffer_12d079cc21e14bdb = function(arg0) {
+    const ret = getObject(arg0).buffer;
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_newwithbyteoffsetandlength_aa4a17c33a06e5cb = function(arg0, arg1, arg2) {
+    const ret = new Uint8Array(getObject(arg0), arg1 >>> 0, arg2 >>> 0);
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbindgen_object_drop_ref = function(arg0) {
+    takeObject(arg0);
+  };
+  imports.wbg.__wbg_new_63b92bc8671ed464 = function(arg0) {
+    const ret = new Uint8Array(getObject(arg0));
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_values_839f3396d5aac002 = function(arg0) {
+    const ret = getObject(arg0).values();
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_next_196c84450b364254 = function() {
+    return handleError(function(arg0) {
+      const ret = getObject(arg0).next();
+      return addHeapObject(ret);
+    }, arguments);
+  };
+  imports.wbg.__wbg_done_298b57d23c0fc80c = function(arg0) {
+    const ret = getObject(arg0).done;
+    return ret;
+  };
+  imports.wbg.__wbg_value_d93c65011f51a456 = function(arg0) {
+    const ret = getObject(arg0).value;
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_instanceof_Uint8Array_2b3bbecd033d19f6 = function(arg0) {
+    let result;
+    try {
+      result = getObject(arg0) instanceof Uint8Array;
+    } catch (_) {
+      result = false;
+    }
+    const ret = result;
+    return ret;
+  };
+  imports.wbg.__wbindgen_string_get = function(arg0, arg1) {
+    const obj = getObject(arg1);
+    const ret = typeof obj === "string" ? obj : void 0;
+    var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    getInt32Memory0()[arg0 / 4 + 1] = len1;
+    getInt32Memory0()[arg0 / 4 + 0] = ptr1;
+  };
+  imports.wbg.__wbg_new_16b304a2cfa7ff4a = function() {
+    const ret = new Array();
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbindgen_string_new = function(arg0, arg1) {
+    const ret = getStringFromWasm0(arg0, arg1);
+    return addHeapObject(ret);
+  };
+  imports.wbg.__wbg_push_a5b05aedc7234f9f = function(arg0, arg1) {
+    const ret = getObject(arg0).push(getObject(arg1));
+    return ret;
+  };
+  imports.wbg.__wbg_length_c20a40f15020d68a = function(arg0) {
+    const ret = getObject(arg0).length;
+    return ret;
+  };
+  imports.wbg.__wbg_set_a47bac70306a19a7 = function(arg0, arg1, arg2) {
+    getObject(arg0).set(getObject(arg1), arg2 >>> 0);
+  };
+  imports.wbg.__wbindgen_throw = function(arg0, arg1) {
+    throw new Error(getStringFromWasm0(arg0, arg1));
+  };
+  return imports;
 }
-__name(textsOf, "textsOf");
-async function renderCardPng(label) {
-  const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
-  pixels.fill(0);
-  rect(pixels, 0, 0, WIDTH, 12, [255, 176, 32]);
-  const lines = textsOf(label);
-  lines.forEach((line, row) => {
-    for (let i = 0; i < Math.min(line.length, 70); i++) {
-      const code = line.charCodeAt(i);
-      const x = 64 + i % 42 * 26;
-      const y = 80 + row * 64 + (i > 41 ? 28 : 0);
-      rect(pixels, x, y, 8 + code % 12, 22, [231, 233, 234]);
-      rect(pixels, x, y + 24, 4 + code % 7, 6, [255, 176, 32]);
+__name(__wbg_get_imports, "__wbg_get_imports");
+function __wbg_init_memory(imports, maybe_memory) {
+}
+__name(__wbg_init_memory, "__wbg_init_memory");
+function __wbg_finalize_init(instance, module) {
+  wasm = instance.exports;
+  __wbg_init.__wbindgen_wasm_module = module;
+  cachedInt32Memory0 = null;
+  cachedUint8Memory0 = null;
+  return wasm;
+}
+__name(__wbg_finalize_init, "__wbg_finalize_init");
+async function __wbg_init(input) {
+  if (wasm !== void 0)
+    return wasm;
+  if (typeof input === "undefined") {
+    input = new URL("index_bg.wasm", void 0);
+  }
+  const imports = __wbg_get_imports();
+  if (typeof input === "string" || typeof Request === "function" && input instanceof Request || typeof URL === "function" && input instanceof URL) {
+    input = fetch(input);
+  }
+  __wbg_init_memory(imports);
+  const { instance, module } = await __wbg_load(await input, imports);
+  return __wbg_finalize_init(instance, module);
+}
+__name(__wbg_init, "__wbg_init");
+var dist_default = __wbg_init;
+var initialized = false;
+var initWasm = /* @__PURE__ */ __name(async (module_or_path) => {
+  if (initialized) {
+    throw new Error("Already initialized. The `initWasm()` function can be used only once.");
+  }
+  await dist_default(await module_or_path);
+  initialized = true;
+}, "initWasm");
+var Resvg2 = class extends Resvg {
+  static {
+    __name(this, "Resvg2");
+  }
+  /**
+   * @param {Uint8Array | string} svg
+   * @param {ResvgRenderOptions | undefined} options
+   */
+  constructor(svg, options) {
+    if (!initialized)
+      throw new Error("Wasm has not been initialized. Call `initWasm()` function.");
+    const font = options?.font;
+    if (!!font && isCustomFontsOptions(font)) {
+      const serializableOptions = {
+        ...options,
+        font: {
+          ...font,
+          fontBuffers: void 0
+        }
+      };
+      super(svg, JSON.stringify(serializableOptions), font.fontBuffers);
+    } else {
+      super(svg, JSON.stringify(options));
+    }
+  }
+};
+function isCustomFontsOptions(value) {
+  return Object.prototype.hasOwnProperty.call(value, "fontBuffers");
+}
+__name(isCustomFontsOptions, "isCustomFontsOptions");
+
+// src/share/raster-worker.ts
+var wasmReady = null;
+function ensureResvg(wasm3) {
+  if (!wasmReady) {
+    wasmReady = initWasm(wasm3).catch((error) => {
+      wasmReady = null;
+      throw error;
+    });
+  }
+  return wasmReady;
+}
+__name(ensureResvg, "ensureResvg");
+function renderSvgPng(svg, fonts, width = 1200) {
+  const resvg = new Resvg2(svg, {
+    fitTo: { mode: "width", value: width },
+    font: {
+      fontBuffers: fonts,
+      loadSystemFonts: false,
+      defaultFontFamily: "Source Sans 3",
+      sansSerifFamily: "Source Sans 3",
+      serifFamily: "Source Serif 4"
     }
   });
-  if (!lines.length) rect(pixels, 80, 220, 280, 28, [231, 233, 234]);
-  const raw2 = new Uint8Array((WIDTH * 3 + 1) * HEIGHT);
-  for (let y = 0; y < HEIGHT; y++) {
-    const row = y * (WIDTH * 3 + 1);
-    raw2[row] = 0;
-    raw2.set(pixels.subarray(y * WIDTH * 3, (y + 1) * WIDTH * 3), row + 1);
+  try {
+    return resvg.render().asPng();
+  } finally {
+    resvg.free();
   }
-  const compressed = new Uint8Array(await new Response(new Blob([raw2]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
-  const ihdr = new Uint8Array(13);
-  const view = new DataView(ihdr.buffer);
-  view.setUint32(0, WIDTH);
-  view.setUint32(4, HEIGHT);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  const signature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const parts = [signature, chunk("IHDR", ihdr), chunk("IDAT", compressed), chunk("IEND", new Uint8Array())];
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const png = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    png.set(part, offset);
-    offset += part.length;
-  }
-  return png;
 }
-__name(renderCardPng, "renderCardPng");
+__name(renderSvgPng, "renderSvgPng");
+
+// src/worker.ts
+import wasm2 from "./dd4dd8881e2df4e64203b5c0ae65e1648ab55207-index_bg.wasm";
 
 // src/worker-migrations.ts
 var WORKER_MIGRATIONS = [
@@ -8229,6 +8793,28 @@ function typedAsset(asset, pathname) {
   return new Response(asset.body, { status: asset.status, headers });
 }
 __name(typedAsset, "typedAsset");
+var FONT_FILES = [
+  "SourceSerif4-Regular.ttf",
+  "SourceSerif4-Bold.ttf",
+  "SourceSerif4-It.ttf",
+  "SourceSans3-Regular.ttf",
+  "SourceSans3-Semibold.ttf"
+];
+var fontCache = null;
+function fontBuffers(assets) {
+  if (!fontCache) {
+    fontCache = Promise.all(FONT_FILES.map(async (name) => {
+      const response = await assets.fetch(new Request(`https://refuted.science/fonts/${name}`));
+      if (!response.ok) throw new Error(`font ${name} missing`);
+      return new Uint8Array(await response.arrayBuffer());
+    })).catch((error) => {
+      fontCache = null;
+      throw error;
+    });
+  }
+  return fontCache;
+}
+__name(fontBuffers, "fontBuffers");
 function deps(env) {
   const mailto = env.OPENALEX_MAILTO || "openalex@refuted.science";
   return {
@@ -8250,7 +8836,10 @@ function deps(env) {
     crossref: createCrossref({ mailto }),
     runner: new CloudReproRunner(),
     imageContentType: "image/png",
-    renderPng: /* @__PURE__ */ __name(async (svg) => renderCardPng(svg), "renderPng"),
+    renderPng: /* @__PURE__ */ __name(async (svg) => {
+      await ensureResvg(wasm2);
+      return renderSvgPng(svg, await fontBuffers(env.ASSETS));
+    }, "renderPng"),
     now: /* @__PURE__ */ __name(() => /* @__PURE__ */ new Date(), "now")
   };
 }

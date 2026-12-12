@@ -1807,7 +1807,7 @@ export function createApp(deps: Deps) {
     return cText(xml, "application/rss+xml");
   }
 
-  async function renderCard(c: { req: { query: (k: string) => string | undefined; param: (k: string) => string } }, kind: string, id: string, variantRaw: string, lang: string | undefined) {
+  async function renderCard(c: { req: { query: (k: string) => string | undefined; param: (k: string) => string; header: (name: string) => string | undefined } }, kind: string, id: string, variantRaw: string, lang: string | undefined) {
     const variant = (variantRaw.replace(".png", "") || "og") as CardVariant;
     const locale: Locale = lang === "es" ? "es" : "en";
     if (kind === "d") {
@@ -1816,7 +1816,7 @@ export function createApp(deps: Deps) {
       if (!discovery || !author) return new Response("not found", { status: 404 });
       const claims = JSON.parse(discovery.claims_json) as { statement?: string }[];
       const novelty = noveltyLabel((discovery.novelty as "novel" | "partially_known" | "not_new" | "unchecked") || "unchecked", locale);
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -1837,7 +1837,7 @@ export function createApp(deps: Deps) {
       const paper = critique ? await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : undefined;
       const author = critique ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]) : undefined;
       if (!critique || !paper || !author) return new Response("not found", { status: 404 });
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -1856,7 +1856,7 @@ export function createApp(deps: Deps) {
     if (kind === "u") {
       const user = await db.get<UserRow>("SELECT * FROM users WHERE handle = ?", [id]);
       if (!user) return new Response("not found", { status: 404 });
-      return png(cardSvg({
+      return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
@@ -1875,7 +1875,7 @@ export function createApp(deps: Deps) {
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [id]);
     if (!paper) return new Response("not found", { status: 404 });
     const claim = await db.get<{ statement: string }>("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
-    return png(cardSvg({
+    return png(c, cardSvg({
       variant: variant === "square" || variant === "story" ? variant : "og",
       locale,
       brand: brand.name,
@@ -1892,12 +1892,12 @@ export function createApp(deps: Deps) {
     }));
   }
 
-  async function renderBadge(c: { req: { param: (k: string) => string; query: (k: string) => string | undefined } }) {
+  async function renderBadge(c: { req: { param: (k: string) => string; query: (k: string) => string | undefined; header: (name: string) => string | undefined } }) {
     const locale: Locale = c.req.query("lang") === "es" ? "es" : "en";
     const handle = c.req.param("handle");
     const badge = decodeURIComponent(c.req.param("badge"));
     const variant = c.req.param("variant").replace(".png", "") as CardVariant;
-    return png(cardSvg({
+    return png(c, cardSvg({
       variant: variant === "square" || variant === "story" ? variant : "og",
       locale,
       brand: brand.name,
@@ -1914,12 +1914,15 @@ export function createApp(deps: Deps) {
     }));
   }
 
-  async function png(svg: string) {
+  async function png(c: { req: { header: (name: string) => string | undefined } }, svg: string) {
     const size = cardSize("og");
     const bytes = await deps.renderPng(svg, size.width);
     const body = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    const etag = `"${await sha256Hex(new TextDecoder().decode(body.slice(0, 64)) + String(body.length))}"`;
-    return new Response(body, { headers: { "content-type": deps.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag } });
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body.slice().buffer));
+    const etag = `"${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}"`;
+    const headers = { "content-type": deps.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag };
+    if (c.req.header("if-none-match") === etag) return new Response(null, { status: 304, headers });
+    return new Response(body, { headers });
   }
 
   async function takeRunSlot(user: UserRow, pkg: { script: string; data: { content: string }[] }): Promise<{ ok: true; key: string; cached: Awaited<ReturnType<ReproRunner["run"]>> | null } | { ok: false }> {

@@ -10,7 +10,8 @@ import { MIGRATION_0008_SQL } from "./db/migration-0008";
 import { MIGRATION_0009_SQL } from "./db/migration-0009";
 import { MIGRATION_0010_SQL } from "./db/migration-0010";
 import { MIGRATION_0011_SQL } from "./db/migration-0011";
-import { renderCardPng } from "./lib/png-card";
+import { ensureResvg, renderSvgPng } from "./share/raster-worker";
+import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
 
 const MIGRATIONS = [
@@ -67,6 +68,30 @@ function typedAsset(asset: Response, pathname: string): Response {
   return new Response(asset.body, { status: asset.status, headers });
 }
 
+const FONT_FILES = [
+  "SourceSerif4-Regular.ttf",
+  "SourceSerif4-Bold.ttf",
+  "SourceSerif4-It.ttf",
+  "SourceSans3-Regular.ttf",
+  "SourceSans3-Semibold.ttf",
+];
+
+let fontCache: Promise<Uint8Array[]> | null = null;
+
+function fontBuffers(assets: Env["ASSETS"]): Promise<Uint8Array[]> {
+  if (!fontCache) {
+    fontCache = Promise.all(FONT_FILES.map(async (name) => {
+      const response = await assets.fetch(new Request(`https://refuted.science/fonts/${name}`));
+      if (!response.ok) throw new Error(`font ${name} missing`);
+      return new Uint8Array(await response.arrayBuffer());
+    })).catch((error) => {
+      fontCache = null;
+      throw error;
+    });
+  }
+  return fontCache;
+}
+
 function deps(env: Env): Deps {
   const mailto = env.OPENALEX_MAILTO || "openalex@refuted.science";
   return {
@@ -88,7 +113,10 @@ function deps(env: Env): Deps {
     crossref: createCrossref({ mailto }),
     runner: new CloudReproRunner(),
     imageContentType: "image/png",
-    renderPng: async (svg) => renderCardPng(svg),
+    renderPng: async (svg) => {
+      await ensureResvg(wasm);
+      return renderSvgPng(svg, await fontBuffers(env.ASSETS));
+    },
     now: () => new Date(),
   };
 }

@@ -128,8 +128,11 @@ From this directory, with `metadata.json` filled in (`DB` id and `assets.jwt`):
 curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted-app" \
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   -F "metadata=@metadata.json;type=application/json" \
-  -F "worker.js=@worker/worker.js;type=application/javascript+module"
+  -F "worker.js=@worker/worker.js;type=application/javascript+module" \
+  -F "dd4dd8881e2df4e64203b5c0ae65e1648ab55207-index_bg.wasm=@worker/dd4dd8881e2df4e64203b5c0ae65e1648ab55207-index_bg.wasm;type=application/wasm"
 ```
+
+`worker.js` imports that wasm module by the hashed filename from the dry-run. Upload the `.wasm` file that sits next to `worker.js` in this bundle, using that exact part name. It is resvg, which rasterizes each record card. If a later dry-run changes the hash, use the new filename in both the import and the multipart part.
 
 `main_module` is `worker.js`. Bindings in that metadata are `DB` (`d1`), `ASSETS` (`assets`), and the plain text vars `BASE_URL` (`https://refuted.science`), `ALLOW_DEV_LOGIN` (`0`), `OPENALEX_MAILTO` (`openalex@refuted.science`).
 

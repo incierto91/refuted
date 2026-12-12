@@ -4,7 +4,7 @@ import { createApp, type Deps } from "../src/app";
 import { bootDb, repoRoot } from "../src/boot";
 import { openSqlite } from "../src/db/sqlite";
 import { cardSvg } from "../src/share/card";
-import { renderPng } from "../src/share/raster-node";
+import { ensureResvg, renderSvgPng } from "../src/share/raster-worker";
 import { truncateSentence } from "../src/lib/text";
 import { CloudReproRunner } from "../src/runner/cloud";
 
@@ -25,7 +25,9 @@ describe("public records", () => {
     expect(readFileSync(`${repoRoot}/deploy/d1/seed.sql`, "utf8")).not.toContain("not the people who found the problem");
   });
 
-  it("renders two different record cards above 10 KB", () => {
+  it("renders two different record cards above 10 KB", async () => {
+    await ensureResvg(readFileSync(`${repoRoot}/node_modules/@resvg/resvg-wasm/index_bg.wasm`));
+    const fonts = ["SourceSans3-Regular.ttf", "SourceSans3-Semibold.ttf", "SourceSerif4-Regular.ttf", "SourceSerif4-Bold.ttf"].map((name) => new Uint8Array(readFileSync(`${repoRoot}/public/fonts/${name}`)));
     const card = (title: string, claim: string) => cardSvg({
       variant: "og",
       locale: "en",
@@ -41,8 +43,8 @@ describe("public records", () => {
       handle: "incierto91",
       meta: "refuted.science",
     });
-    const a = renderPng(card("Growth in a Time of Debt", "2.2 percent"), 1200);
-    const b = renderPng(card("ChatGPT outperforms crowd workers", "8.4 points"), 1200);
+    const a = renderSvgPng(card("Growth in a Time of Debt", "2.2 percent"), fonts, 1200);
+    const b = renderSvgPng(card("ChatGPT outperforms crowd workers", "8.4 points"), fonts, 1200);
     expect(a.byteLength).toBeGreaterThan(10_000);
     expect(b.byteLength).toBeGreaterThan(10_000);
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(false);
