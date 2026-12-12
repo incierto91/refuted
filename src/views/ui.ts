@@ -128,7 +128,7 @@ ${opts.image ? `<meta property="og:image" content="${escapeHtml(opts.image)}">
 <meta name="twitter:image" content="${escapeHtml(opts.image)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="twitter:title" content="${escapeHtml(opts.title)}">
 <meta name="twitter:description" content="${escapeHtml(opts.description)}">
-<meta name="theme-color" content="#FFB020">
+<meta name="theme-color" content="#081013">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(tr("feed_title"))}" href="/feed.xml">

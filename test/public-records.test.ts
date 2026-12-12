@@ -11,10 +11,11 @@ import { CloudReproRunner } from "../src/runner/cloud";
 const HOST = "http://refuted.test";
 
 describe("public records", () => {
-  it("uses the amber accent and not the old blue", () => {
+  it("uses the lab teal accent and not amber or old blue", () => {
     const css = readFileSync(`${repoRoot}/public/styles.css`, "utf8");
-    expect(css).toContain("--accent: #ffb020");
-    expect(css).toContain("--accent: #b86e00");
+    expect(css).toContain("--accent: #2dd4bf");
+    expect(css).toContain("--accent: #0f766e");
+    expect(css.toLowerCase()).not.toContain("#ffb020");
     expect(css).toContain("--fragile: #a78bfa");
     expect(css).toContain("--fragile: #6d28d9");
     expect(css.toLowerCase()).not.toContain("#1d9bf0");

@@ -46,12 +46,12 @@ export function cardSvg(model: CardModel): string {
   const square = model.variant === "square";
   const pad = story ? 80 : 60;
 
-  const bg = "#0b0d10";
-  const surface = "#13161b";
-  const border = "#252b36";
-  const ink = "#f8fafc";
-  const muted = "#94a3b8";
-  const accent = "#ffb020";
+  const bg = "#081013";
+  const surface = "#0e181c";
+  const border = "#1d2f37";
+  const ink = "#f1f7f8";
+  const muted = "#93aab3";
+  const accent = "#2dd4bf";
   const st = STATUS_STYLE[model.statusKey] ?? { bg: "#2c2210", fg: accent };
 
   const titleSize = story ? 66 : square ? 54 : 44;

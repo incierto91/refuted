@@ -28,26 +28,27 @@
 }
 
 :root {
-  --bg: #0b0d10;
-  --sheet: #0b0d10;
-  --surface: #13161b;
-  --surface-2: #191d24;
-  --card: #13161b;
-  --hover: #1a1f27;
-  --ink: #f1f3f5;
-  --muted: #939ba6;
-  --rule: #232832;
-  --accent: #ffb020;
-  --accent-hover: #ffc24d;
-  --accent-soft: rgba(255, 176, 32, 0.12);
-  --oxblood: #ffb020;
-  --pine: #10b981;
-  --pine-soft: rgba(16, 185, 129, 0.14);
-  --attack: #ef4444;
-  --attack-soft: rgba(239, 68, 68, 0.14);
+  --bg: #081013;
+  --sheet: #081013;
+  --surface: #0e181c;
+  --surface-2: #142228;
+  --card: #0e181c;
+  --hover: #17272e;
+  --ink: #f1f7f8;
+  --muted: #93aab3;
+  --rule: #1d2f37;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+  --on-accent: #042f2e;
+  --oxblood: #2dd4bf;
+  --pine: #34d399;
+  --pine-soft: rgba(52, 211, 153, 0.13);
+  --attack: #fb7185;
+  --attack-soft: rgba(251, 113, 133, 0.14);
   --fragile: #a78bfa;
   --fragile-soft: rgba(167, 139, 250, 0.14);
-  --brass: #939ba6;
+  --brass: #93aab3;
   --sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -58,51 +59,53 @@
 
 @media (prefers-color-scheme: light) {
   html:not([data-theme="dark"]) {
-    --bg: #fafaf7;
-    --sheet: #fafaf7;
+    --bg: #f6faf9;
+    --sheet: #f6faf9;
     --surface: #ffffff;
-    --surface-2: #f3f1eb;
+    --surface-2: #edf4f2;
     --card: #ffffff;
-    --hover: #f5f3ed;
-    --ink: #14161a;
-    --muted: #5a606c;
-    --rule: #e6e3da;
-    --accent: #b86e00;
-    --accent-hover: #965900;
-    --accent-soft: rgba(184, 110, 0, 0.10);
-    --oxblood: #b86e00;
+    --hover: #eef6f4;
+    --ink: #0c191c;
+    --muted: #4b6168;
+    --rule: #d8e5e2;
+    --accent: #0f766e;
+    --accent-hover: #115e59;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --on-accent: #ffffff;
+    --oxblood: #0f766e;
     --pine: #047857;
     --pine-soft: rgba(4, 120, 87, 0.10);
     --attack: #b91c1c;
     --attack-soft: rgba(185, 28, 28, 0.10);
     --fragile: #6d28d9;
     --fragile-soft: rgba(109, 40, 217, 0.10);
-    --brass: #5a606c;
+    --brass: #4b6168;
     color-scheme: light;
   }
 }
 
 html[data-theme="light"] {
-  --bg: #fafaf7;
-  --sheet: #fafaf7;
+  --bg: #f6faf9;
+  --sheet: #f6faf9;
   --surface: #ffffff;
-  --surface-2: #f3f1eb;
+  --surface-2: #edf4f2;
   --card: #ffffff;
-  --hover: #f5f3ed;
-  --ink: #14161a;
-  --muted: #5a606c;
-  --rule: #e6e3da;
-  --accent: #b86e00;
-  --accent-hover: #965900;
-  --accent-soft: rgba(184, 110, 0, 0.10);
-  --oxblood: #b86e00;
+  --hover: #eef6f4;
+  --ink: #0c191c;
+  --muted: #4b6168;
+  --rule: #d8e5e2;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: rgba(15, 118, 110, 0.10);
+  --on-accent: #ffffff;
+  --oxblood: #0f766e;
   --pine: #047857;
   --pine-soft: rgba(4, 120, 87, 0.10);
   --attack: #b91c1c;
   --attack-soft: rgba(185, 28, 28, 0.10);
   --fragile: #6d28d9;
   --fragile-soft: rgba(109, 40, 217, 0.10);
-  --brass: #5a606c;
+  --brass: #4b6168;
   color-scheme: light;
 }
 
@@ -280,7 +283,7 @@ h3 {
   justify-content: center;
   gap: 8px;
   background: var(--accent);
-  color: #0b0d10;
+  color: var(--on-accent);
   border: 0;
   border-radius: 999px;
   padding: 9px 18px;
@@ -1692,7 +1695,7 @@ summary { cursor: pointer; font-weight: 600; }
 
 #connect { scroll-margin-top: 84px; }
 .join-card.spotlight {
-  box-shadow: 0 0 0 3px var(--accent, #FFB020), 0 12px 32px rgba(255, 176, 32, 0.25);
+  box-shadow: 0 0 0 3px var(--accent, #2dd4bf), 0 12px 32px rgba(45, 212, 191, 0.24);
   transition: box-shadow 0.25s ease;
 }
 
@@ -1729,9 +1732,11 @@ html, body { overflow-x: clip; }
     padding: 12px;
   }
   .code-line code {
-    font-size: 12.5px;
+    font-size: 11.5px;
     line-height: 1.45;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow-x: auto;
+    display: block;
   }
   .code-line button {
     width: 100%;
