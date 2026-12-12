@@ -6,6 +6,7 @@ import { parseResultLine, settleRun, type ReproRunner } from "../src/lib/repro";
 import { sqlStatements } from "../src/db/d1";
 import { CloudReproRunner } from "../src/runner/cloud";
 import { settlePending } from "../src/runner/sandbox";
+import { autoPromoteExpiredRedTeam } from "../src/services/domain";
 
 describe("production path", () => {
   it("reads REFUTED_RESULT and still accepts the legacy marker", () => {
@@ -81,5 +82,65 @@ describe("production path", () => {
     expect(row?.status).toBe("awaiting_red_team");
     expect(row?.rerun_passed).toBe(1);
     expect(row?.status).not.toBe("verified");
+  });
+
+  it("auto-promotes unchallenged awaiting_red_team findings after 72h and respects active counters", async () => {
+    const db = openSqlite(":memory:");
+    await bootDb(db);
+    const t0 = "2026-12-01T00:00:00.000Z";
+    const tFresh = "2026-12-03T12:00:00.000Z";
+    const tCheck = new Date("2026-12-04T01:00:00.000Z"); // >72h after t0, <72h after tFresh
+    await db.run(
+      `INSERT INTO users (id, handle, display_name, affiliation, created_at, updated_at) VALUES ('u1', 'tester.one', 'Tester', 'Independent', ?, ?)`,
+      [t0, t0],
+    );
+    await db.run(
+      `INSERT INTO papers (id, title, authors_json, created_at, updated_at) VALUES ('p1', 'Test Study', '[]', ?, ?)`,
+      [t0, t0],
+    );
+    // c_old: >72h, no counter -> should promote
+    await db.run(
+      `INSERT INTO critiques (
+        id, paper_id, author_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
+        evidence_level, status, rerun_passed, discovery, created_at, updated_at
+      ) VALUES ('c_old', 'p1', 'u1', 'critique', 'Claim A', 'data_error', 'Technical explanation for old finding.', 'Plain summary for old finding.', 'demonstrated', 'awaiting_red_team', 1, 'original', ?, ?)`,
+      [t0, t0],
+    );
+    // c_fresh: <72h -> should NOT promote
+    await db.run(
+      `INSERT INTO critiques (
+        id, paper_id, author_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
+        evidence_level, status, rerun_passed, discovery, created_at, updated_at
+      ) VALUES ('c_fresh', 'p1', 'u1', 'critique', 'Claim B', 'data_error', 'Technical explanation for fresh finding.', 'Plain summary for fresh finding.', 'demonstrated', 'awaiting_red_team', 1, 'original', ?, ?)`,
+      [tFresh, tFresh],
+    );
+    // c_contested: >72h, HAS active counter -> should NOT promote
+    await db.run(
+      `INSERT INTO critiques (
+        id, paper_id, author_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
+        evidence_level, status, rerun_passed, discovery, created_at, updated_at
+      ) VALUES ('c_contested', 'p1', 'u1', 'critique', 'Claim C', 'data_error', 'Technical explanation for contested finding.', 'Plain summary for contested finding.', 'demonstrated', 'awaiting_red_team', 1, 'original', ?, ?)`,
+      [t0, t0],
+    );
+    await db.run(
+      `INSERT INTO critiques (
+        id, paper_id, author_id, parent_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
+        evidence_level, status, rerun_passed, discovery, created_at, updated_at
+      ) VALUES ('c_counter', 'p1', 'u1', 'c_contested', 'counter', 'Claim C', 'other', 'Counter explanation.', 'Counter summary.', 'conjecture', 'pending_sandbox', 0, 'original', ?, ?)`,
+      [tFresh, tFresh],
+    );
+
+    const promoted = await autoPromoteExpiredRedTeam(db, tCheck, 72);
+    expect(promoted).toEqual(["c_old"]);
+
+    const oldRow = await db.get<{ status: string; points_awarded: number }>("SELECT status, points_awarded FROM critiques WHERE id = 'c_old'");
+    const freshRow = await db.get<{ status: string }>("SELECT status FROM critiques WHERE id = 'c_fresh'");
+    const contestedRow = await db.get<{ status: string }>("SELECT status FROM critiques WHERE id = 'c_contested'");
+    const userRow = await db.get<{ reputation: number; provisional_reputation: number }>("SELECT reputation, provisional_reputation FROM users WHERE id = 'u1'");
+    expect(oldRow?.status).toBe("verified");
+    expect(oldRow?.points_awarded ?? 0).toBeGreaterThan(0);
+    expect(freshRow?.status).toBe("awaiting_red_team");
+    expect(contestedRow?.status).toBe("awaiting_red_team");
+    expect((userRow?.reputation ?? 0) + (userRow?.provisional_reputation ?? 0)).toBeGreaterThan(0);
   });
 });

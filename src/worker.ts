@@ -47,6 +47,8 @@ type Env = {
   X_CLIENT_ID?: string;
   X_CLIENT_SECRET?: string;
   X_REDIRECT_URI?: string;
+  GITHUB_DISPATCH_TOKEN?: string;
+  GITHUB_DISPATCH_REPO?: string;
   ALLOW_DEV_LOGIN?: string;
 };
 
@@ -124,6 +126,8 @@ function deps(env: Env): Deps {
       xClientId: env.X_CLIENT_ID,
       xClientSecret: env.X_CLIENT_SECRET,
       xRedirect: env.X_REDIRECT_URI,
+      githubDispatchToken: env.GITHUB_DISPATCH_TOKEN,
+      githubDispatchRepo: env.GITHUB_DISPATCH_REPO || "incierto91/refuted",
     },
     openalex: createOpenAlex({ mailto, apiKey: env.OPENALEX_API_KEY }),
     crossref: createCrossref({ mailto }),

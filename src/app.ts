@@ -98,6 +98,8 @@ export type AppEnv = {
   reviewSampleRate?: number;
   zenodoToken?: string;
   zenodoSandbox?: boolean;
+  githubDispatchToken?: string;
+  githubDispatchRepo?: string;
 };
 
 export type Deps = {
@@ -133,6 +135,31 @@ function corsPath(pathname: string): boolean {
 export function createApp(deps: Deps) {
   const app = new Hono();
   const validateHits = new Map<string, number[]>();
+
+  async function notifySandbox(critique: CritiqueRow) {
+    if (critique.status !== "pending_sandbox") return;
+    const token = deps.env.githubDispatchToken;
+    if (!token) return;
+    const repo = deps.env.githubDispatchRepo || "incierto91/refuted";
+    try {
+      await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "content-type": "application/json",
+          "user-agent": "refuted-worker",
+          "x-github-api-version": "2022-11-28",
+        },
+        body: JSON.stringify({
+          event_type: "new_submission",
+          client_payload: { critique_id: critique.id, paper_id: critique.paper_id },
+        }),
+      });
+    } catch {
+      /* best-effort; 5-minute cron fallback picks up pending_sandbox */
+    }
+  }
   app.use("*", async (c, next) => {
     const requestUrl = c.req.raw?.url ?? c.req.url;
     const profile = profileFromAtPath(requestUrl);
@@ -360,6 +387,7 @@ export function createApp(deps: Deps) {
       runner: deps.runner,
     });
     if (!result.ok) return machineRejection({ reason: result.code, expected: null, got: null });
+    await notifySandbox(result.critique);
     return publicCritique("en", result.critique, deps.env.baseUrl || brand.site);
   }
 
@@ -2097,6 +2125,7 @@ export function createApp(deps: Deps) {
     }
     if (!cached && pkg.ok && result.critique.rerun_passed) await storeCache(cacheKey, paper.id, pkg.pkg, JSON.parse(result.critique.run_json || "{}"));
     await trail(result.critique);
+    await notifySandbox(result.critique);
     const payload = await publicCritique(locale, (await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [result.critique.id]))!, origin(c));
     return c.json(payload, 201);
   });
@@ -2327,6 +2356,7 @@ export function createApp(deps: Deps) {
     });
     if (!result.ok) return c.redirect(`/p/${paper.id}/critique?error=${result.code}`);
     await trail(result.critique);
+    await notifySandbox(result.critique);
     return c.redirect(`/c/${result.critique.id}`);
   }
 

@@ -699,11 +699,14 @@ export function critiquePage(locale: Locale, data: {
           : c.status === "awaiting_red_team" ? "active" : "";
         const s3 = c.status === "verified" ? "done" : c.status === "under_review" || c.status === "red_team_passed" ? "active" : "";
         const mark = (st: string, n: string) => st === "done" ? "✓" : st === "fail" ? "✕" : n;
+        const autoNote = c.status === "awaiting_red_team"
+          ? `<p class="meta" style="margin:.45rem 0 0">${es ? "Si nadie envía una réplica con código en 72 horas, este hallazgo sube automáticamente al tablero y suma puntos." : "If no one submits a code-backed challenge within 72 hours, this finding automatically moves to the board and awards points."}</p>`
+          : "";
         return `<div class="stepper" aria-label="${es ? "Progreso de la prueba" : "Test progress"}">
           <div class="step ${s1}"><span class="step-num">${mark(s1, "1")}</span><span>${es ? "1. Prueba de código" : "1. Code check"}</span></div>
           <div class="step ${s2}"><span class="step-num">${mark(s2, "2")}</span><span>${es ? "2. Abierto a réplica" : "2. Open to challenge"}</span></div>
           <div class="step ${s3}"><span class="step-num">${mark(s3, "3")}</span><span>${es ? "3. Puntos en tablero" : "3. Scored on board"}</span></div>
-        </div>`;
+        </div>${autoNote}`;
       })()
     : "";
 

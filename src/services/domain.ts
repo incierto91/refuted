@@ -1193,6 +1193,56 @@ export async function releaseExpiredLeases(db: Db, now: Date) {
   await db.run("UPDATE leases SET released_at = ? WHERE released_at IS NULL AND expires_at <= ?", [now.toISOString(), now.toISOString()]);
 }
 
+/**
+ * Autonomous Popperian promotion:
+ * Any sandbox-reproduced critique that survives the challenge window (default 72h)
+ * with zero active counter-critiques promotes automatically and scores on the board.
+ * It remains permanently open to future counter-critiques with full point clawback.
+ */
+export async function autoPromoteExpiredRedTeam(
+  db: Db,
+  now: Date,
+  windowHours = 72,
+): Promise<string[]> {
+  const cutoff = new Date(now.getTime() - windowHours * 3600 * 1000).toISOString();
+  const candidates = await db.all<CritiqueRow>(
+    `SELECT * FROM critiques
+     WHERE status = 'awaiting_red_team'
+       AND rerun_passed = 1
+       AND kind = 'critique'
+       AND discovery = 'original'
+       AND updated_at <= ?`,
+    [cutoff],
+  );
+  const promoted: string[] = [];
+  for (const c of candidates) {
+    const activeCounter = await db.get<{ id: string }>(
+      `SELECT id FROM critiques
+       WHERE parent_id = ? AND kind = 'counter'
+         AND status IN ('submitted', 'pending_sandbox', 'awaiting_runner', 'awaiting_red_team', 'red_team_passed', 'under_review', 'verified')
+       LIMIT 1`,
+      [c.id],
+    );
+    if (activeCounter) continue;
+    await db.run(
+      `UPDATE critiques SET status = 'verified', updated_at = ? WHERE id = ? AND status = 'awaiting_red_team'`,
+      [now.toISOString(), c.id],
+    );
+    await awardVerified(db, c.id, now);
+    await logActivity(db, {
+      paperId: c.paper_id,
+      critiqueId: c.id,
+      actorId: c.author_id,
+      kind: "critique_auto_promoted_72h",
+      en: `Auto-promoted after ${windowHours}h unchallenged.`,
+      es: `Promovido automáticamente tras ${windowHours}h sin réplica.`,
+      now,
+    });
+    promoted.push(c.id);
+  }
+  return promoted;
+}
+
 export async function runDaily(
   db: Db,
   clients: {
@@ -1217,6 +1267,7 @@ export async function runDaily(
       /* corpus pull is best-effort */
     }
   }
+  await autoPromoteExpiredRedTeam(db, now, 72);
   await applyReputationDecay(db, now);
   await releaseExpiredLeases(db, now);
 }
