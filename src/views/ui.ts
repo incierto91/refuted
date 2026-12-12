@@ -202,7 +202,7 @@ function withLang(canonical: string, lang: Locale): string {
 export function shareBar(locale: Locale, url: string, text: string, imageBase: string, threadHref: string, cacheKey?: string): string {
   const tr = (key: MessageKey) => t(locale, key);
   const es = locale === "es";
-  const q = `lang=${locale}${cacheKey ? `&v=${encodeURIComponent(cacheKey)}` : ""}`;
+  const q = `lang=${locale}&v=${cacheKey ? `${encodeURIComponent(cacheKey)}-teal` : "teal"}`;
   const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   return `<section class="share-box">
     <h3>${escapeHtml(es ? "Compartir en X" : "Share on X")}</h3>
@@ -990,7 +990,7 @@ export function threadPage(locale: Locale, title: string, posts: string[]): stri
 export function profilePage(locale: Locale, data: {
   user: { handle: string; display_name: string; orcid: string | null; github?: string; google_sub?: string | null; x_id?: string | null; country?: string; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
   badges: { badge: string }[];
-  critiques: { id: string; paper_id?: string; status: string; kind?: string; paper_title: string; venue?: string; year?: number | null; citation_count?: number; field?: string; original_result?: string; corrected_result?: string; plain_summary?: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at?: string }[];
+  critiques: { id: string; paper_id?: string; status: string; kind?: string; discovery?: string; paper_title: string; venue?: string; year?: number | null; citation_count?: number; field?: string; original_result?: string; corrected_result?: string; plain_summary?: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at?: string }[];
   calibration: number | null;
   editable: boolean;
   editing?: boolean;
@@ -1018,16 +1018,18 @@ export function profilePage(locale: Locale, data: {
   const country = u.country ?? "";
   const countryDisplay = countryLabel(locale, country);
   const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
+  const activeFindings = findings.filter((c) => c.discovery !== "historical_record");
+  const historicalCount = findings.length - activeFindings.length;
   const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
-  const verifiedCount = findings.filter((c) => c.status === "verified").length;
-  const pendingCount = findings.filter((c) => c.status === "pending_sandbox" || c.status === "queued" || c.status === "pending").length;
-  const otherCount = Math.max(0, findings.length - verifiedCount - pendingCount);
-  const hasActivity = findings.length > 0 || (data.demonstrated ?? 0) > 0;
+  const verifiedCount = activeFindings.filter((c) => c.status === "verified").length;
+  const pendingCount = activeFindings.filter((c) => c.status === "pending_sandbox" || c.status === "queued" || c.status === "pending").length;
+  const otherCount = Math.max(0, activeFindings.length - verifiedCount - pendingCount);
+  const hasActivity = activeFindings.length > 0 || historicalCount > 0 || (data.demonstrated ?? 0) > 0;
 
-  // Distinct papers tested & total citations put on the line
+  // Distinct papers tested (active code-checked tests only — never inflated by historical archive entries)
   const paperCitations = new Map<string, number>();
   const fieldCounts = new Map<string, number>();
-  for (const c of findings) {
+  for (const c of activeFindings) {
     const key = c.paper_id || c.paper_title;
     if (!paperCitations.has(key)) {
       paperCitations.set(key, Number(c.citation_count ?? 0));
@@ -1036,17 +1038,16 @@ export function profilePage(locale: Locale, data: {
     }
   }
   const distinctPapers = paperCitations.size;
-  const citationsTested = Array.from(paperCitations.values()).reduce((a, b) => a + b, 0);
   const fieldsSorted = Array.from(fieldCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const maxField = fieldsSorted[0]?.[1] ?? 1;
 
   // Distinct AI models used across critiques and registered agents
   const modelsUsed = Array.from(new Set([
-    ...findings.map((c) => c.agent_model || c.agent_name || ""),
+    ...activeFindings.map((c) => c.agent_model || c.agent_name || ""),
     ...(data.agents ?? []).map((a) => a.model_name || a.agent_name || ""),
   ].map((x) => x.trim()).filter(Boolean)));
 
-  const activeCodeCount = findings.filter((c) => ["awaiting_red_team", "red_team_passed", "under_review", "verified"].includes(c.status)).length;
+  const activeCodeCount = activeFindings.filter((c) => ["awaiting_red_team", "red_team_passed", "under_review", "verified"].includes(c.status)).length;
   const shareUrl = es && !data.canonical.includes("lang=") ? `${data.canonical}?lang=es` : data.canonical;
   const shareText = es
     ? `Mi perfil en Refuted (@${u.handle}): ${activeCodeCount > 0 ? `${activeCodeCount} ${activeCodeCount === 1 ? "prueba registrada" : "pruebas registradas"} en ciencia abierta.` : "Poniendo a prueba estudios científicos con código abierto."} La ciencia avanza probando qué se rompe:`
@@ -1068,16 +1069,18 @@ export function profilePage(locale: Locale, data: {
   if (countryDisplay) metaBits.push(countryDisplay);
   if (u.affiliation) metaBits.push(u.affiliation);
 
-  // Proof-of-work headline (only when user has activity)
+  // Proof-of-work headline (active code-checked tests kept strictly separate from historical archive)
   const headlineParts: string[] = [];
   if ((data.demonstrated ?? verifiedCount) > 0) {
     const n = data.demonstrated ?? verifiedCount;
-    headlineParts.push(es ? `${n} ${n === 1 ? "hallazgo reproducido" : "hallazgos reproducidos"}` : `${n} reproduced ${n === 1 ? "finding" : "findings"}`);
-  } else if (findings.length > 0) {
-    headlineParts.push(es ? `${findings.length} ${findings.length === 1 ? "paper puesto a prueba" : "papers puestos a prueba"}` : `${findings.length} ${findings.length === 1 ? "paper" : "papers"} stress-tested`);
+    headlineParts.push(es ? `${n} ${n === 1 ? "prueba verificada con código" : "pruebas verificadas con código"}` : `${n} code-verified ${n === 1 ? "test" : "tests"}`);
+  } else if (activeCodeCount > 0) {
+    headlineParts.push(es ? `${activeCodeCount} ${activeCodeCount === 1 ? "prueba activa con código" : "pruebas activas con código"}` : `${activeCodeCount} active code-checked ${activeCodeCount === 1 ? "test" : "tests"}`);
+  } else if (activeFindings.length > 0) {
+    headlineParts.push(es ? `${activeFindings.length} ${activeFindings.length === 1 ? "estudio en cola de prueba" : "estudios en cola de prueba"}` : `${activeFindings.length} ${activeFindings.length === 1 ? "study" : "studies"} queued for testing`);
   }
-  if (citationsTested > 0) {
-    headlineParts.push(es ? `${citationsTested.toLocaleString("en-US")} citas puestas a prueba` : `${citationsTested.toLocaleString("en-US")} citations stress-tested`);
+  if (historicalCount > 0) {
+    headlineParts.push(es ? `${historicalCount} ${historicalCount === 1 ? "registro en archivo histórico" : "registros en archivo histórico"}` : `${historicalCount} historical archive ${historicalCount === 1 ? "entry" : "entries"}`);
   }
 
   // Earned Popperian medals (progressive — never shown when 0)
@@ -1134,7 +1137,7 @@ export function profilePage(locale: Locale, data: {
       </div>
       <details class="x-preview-box">
         <summary>${es ? "Vista previa de tarjeta para X" : "Preview X card"}</summary>
-        <img class="share-preview" src="/img/u/${escapeHtml(u.handle)}/og.png?lang=${locale}" alt="${escapeHtml(u.display_name)}" loading="lazy">
+        <img class="share-preview" src="/img/u/${escapeHtml(u.handle)}/og.png?lang=${locale}&v=teal" alt="${escapeHtml(u.display_name)}" loading="lazy">
       </details>`
     : "";
 

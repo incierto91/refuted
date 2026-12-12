@@ -400,7 +400,7 @@ export function createApp(deps: Deps) {
     const lx = Math.round(lw / 2);
     const rx = Math.round(lw + rw / 2);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="22" role="img" aria-label="${escapeHtml(left)}: ${escapeHtml(right)}">
-  <rect width="${lw}" height="22" rx="4" fill="#181c24"/>
+  <rect width="${lw}" height="22" rx="4" fill="#0e181c"/>
   <rect x="${lw - 4}" width="${rw + 4}" height="22" rx="4" fill="${color}"/>
   <rect x="${lw - 4}" width="4" height="22" fill="${color}"/>
   <g fill="#fff" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="11" font-weight="600">
@@ -423,7 +423,7 @@ export function createApp(deps: Deps) {
     else if (["fragility", "sensitivity", "robustness"].includes(crit.flaw_type)) { label = es ? "Frágil · Efecto sigue ahí" : "Fragile · Effect holds"; color = "#7c3aed"; }
     else if (crit.status === "verified") { label = es ? "Hallazgo corroborado" : "Corroborated finding"; color = "#047857"; }
     else if (crit.status === "rejected" || crit.status === "disputed") { label = es ? "Resistió la prueba" : "Survived test"; color = "#0369a1"; }
-    else if (crit.status === "awaiting_red_team") { label = es ? "Sin réplica · Ventana 14d" : "Unchallenged · 14d window"; color = "#b45309"; }
+    else if (crit.status === "awaiting_red_team") { label = es ? "Sin réplica · Ventana 14d" : "Unchallenged · 14d window"; color = "#0f766e"; }
     return new Response(shieldSvg("Refuted", label, color), {
       headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300" },
     });
@@ -1516,13 +1516,13 @@ export function createApp(deps: Deps) {
     const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
     if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
-    const critiques = await db.all<{ id: string; paper_id: string; status: string; kind: string; paper_title: string; venue: string; year: number | null; citation_count: number; field: string; original_result: string; corrected_result: string; plain_summary: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at: string }>(
-      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.original_result, c.corrected_result, c.plain_summary, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
+    const critiques = await db.all<{ id: string; paper_id: string; status: string; kind: string; discovery?: string; paper_title: string; venue: string; year: number | null; citation_count: number; field: string; original_result: string; corrected_result: string; plain_summary: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at: string }>(
+      `SELECT c.id, c.paper_id, c.status, c.kind, c.discovery, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.original_result, c.corrected_result, c.plain_summary, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
        FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
       [user.id],
     );
     const demonstrated = await db.get<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND status = 'verified' AND evidence_level = 'demonstrated' AND kind = 'critique'",
+      "SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND status = 'verified' AND evidence_level = 'demonstrated' AND kind = 'critique' AND COALESCE(discovery, 'original') != 'historical_record'",
       [user.id],
     );
     const survived = await db.get<{ n: number }>(
@@ -1533,7 +1533,7 @@ export function createApp(deps: Deps) {
     const following = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM follows WHERE user_id = ?", [user.id]);
     const pinned = await db.get<{ id: string; title: string }>(
       `SELECT c.id, p.title FROM critiques c JOIN papers p ON p.id = c.paper_id
-       WHERE c.author_id = ? AND c.status = 'verified' AND c.kind = 'critique' ORDER BY p.citation_count DESC LIMIT 1`,
+       WHERE c.author_id = ? AND c.status = 'verified' AND c.kind = 'critique' AND COALESCE(c.discovery, 'original') != 'historical_record' ORDER BY p.citation_count DESC LIMIT 1`,
       [user.id],
     );
     const agents = await db.all<{ agent_name: string; model_name: string }>(
