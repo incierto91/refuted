@@ -156,6 +156,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
     <div class="footer-links">
       <a href="/governance">${escapeHtml(opts.locale === "es" ? "Reglas" : "Rules")}</a>
       <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a>
+      <a href="/privacy">${escapeHtml(opts.locale === "es" ? "Privacidad" : "Privacy")}</a>
       <a href="/agent">/agent</a>
       <a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Logs del sandbox ↗" : "Sandbox logs ↗")}</a>

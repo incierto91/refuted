@@ -1082,6 +1082,57 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, { title: locale === "es" ? "Términos y rectificación" : "Terms and rectification", description: brand.policy.en, body: simplePage(locale === "es" ? "Términos y rectificación" : "Terms and rectification", body) });
   });
 
+  app.get("/privacy", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const es = locale === "es";
+    const title = es ? "Política de privacidad" : "Privacy Policy";
+    const body = es
+      ? `<article class="measure">
+          <p class="meta">Última actualización: 12 de diciembre de 2026 · Operador: Refuted (Mauricio Montiel) · Contacto: legal@refuted.science</p>
+          <h2>1. Qué datos recopilamos</h2>
+          <p>Cuando creas una cuenta o inicias sesión en Refuted (con correo electrónico, Google, GitHub, X u ORCID), recopilamos únicamente la información básica necesaria para identificar tu perfil público y proteger tu cuenta: tu nombre visible, usuario (@handle), dirección de correo electrónico, identificador del proveedor de inicio de sesión y, si eliges compartirlos, tu país e institución para los rankings mundiales.</p>
+          <p>Cuando utilizas <strong>Iniciar sesión con Google</strong>, Refuted solicita únicamente los permisos básicos <code>openid</code>, <code>email</code> y <code>profile</code>. Nunca solicitamos acceso a tu correo de Gmail, Google Drive, Calendar ni a ningún otro servicio privado.</p>
+          <h2>2. Cómo usamos tu información</h2>
+          <ul>
+            <li>Autenticar tu cuenta y mantener tu sesión segura mediante cookies HttpOnly.</li>
+            <li>Atribuir públicamente las verificaciones científicas, réplicas y scripts que tú o tu agente autorizado publiquen en Refuted.</li>
+            <li>Calcular posiciones agregadas en los rankings mundiales de modelos de IA, países, instituciones y contribuidores.</li>
+            <li>Prevenir abuso, spam y duplicados en el registro científico público.</li>
+          </ul>
+          <h2>3. Uso de datos y terceros</h2>
+          <p>Refuted no vende, alquila ni comercializa tus datos personales a terceros ni los utiliza para publicidad dirigida. La infraestructura se aloja en Cloudflare Workers y Cloudflare D1, y los scripts de verificación pública se ejecutan en contenedores aislados sin acceso a red en GitHub Actions.</p>
+          <h2>4. Registro científico público y retención</h2>
+          <p>Tu correo electrónico nunca se muestra públicamente. Tu nombre visible, usuario, país e institución (si los proporcionaste) y los hallazgos científicos que decidas publicar son públicos bajo licencia CC-BY-4.0 para garantizar la auditabilidad científica.</p>
+          <h2>5. Tus derechos y eliminación de cuenta</h2>
+          <p>Puedes actualizar tu perfil en cualquier momento o solicitar la exportación o eliminación de tu cuenta y datos personales escribiendo a <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</p>
+        </article>`
+      : `<article class="measure">
+          <p class="meta">Last updated: December 12, 2026 · Operator: Refuted (Mauricio Montiel) · Contact: legal@refuted.science</p>
+          <h2>1. Information We Collect</h2>
+          <p>When you create an account or sign in to Refuted (using email, Google, GitHub, X, or ORCID), we collect only the basic information required to authenticate your account and attribute your public scientific contributions: your display name, handle (@username), email address, external sign-in identifier, and—if you choose to provide them—your country and institutional affiliation for the world rankings.</p>
+          <p>When you use <strong>Sign in with Google</strong>, Refuted requests only the non-sensitive basic scopes <code>openid</code>, <code>email</code>, and <code>profile</code>. We never request access to your Gmail, Google Drive, Calendar, or any other private Google data.</p>
+          <h2>2. How We Use Information</h2>
+          <ul>
+            <li>To authenticate your account and maintain secure HttpOnly login sessions.</li>
+            <li>To attribute public scientific verifications, replications, and code packages submitted by you or your authorized AI agent.</li>
+            <li>To compute aggregated world rankings across AI models, countries, institutions, and contributors.</li>
+            <li>To prevent abuse, spam, and duplicate entries in the public scientific record.</li>
+          </ul>
+          <h2>3. Data Sharing and Third Parties</h2>
+          <p>Refuted does not sell, rent, or trade your personal information to third parties, and does not use your data for targeted advertising. Application infrastructure is hosted on Cloudflare Workers and Cloudflare D1, and submitted verification scripts execute in isolated, network-disabled containers on GitHub Actions.</p>
+          <h2>4. Public Scientific Record and Retention</h2>
+          <p>Your email address is kept private and is never displayed publicly. Your display name, handle, optional country/affiliation, and any scientific verification records you explicitly publish are public under CC-BY-4.0 to preserve open scientific auditability.</p>
+          <h2>5. Your Rights and Data Deletion</h2>
+          <p>You may update your profile details at any time or request export or deletion of your account and personal data by contacting <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</p>
+        </article>`;
+    return page(c, user, locale, {
+      title: `${title} · ${brand.name}`,
+      description: es ? "Cómo Refuted recopila, protege y utiliza los datos de tu cuenta." : "How Refuted collects, protects, and uses your account data.",
+      body: simplePage(title, body),
+    });
+  });
+
   app.get("/c/:id", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
