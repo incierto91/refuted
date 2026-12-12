@@ -1340,3 +1340,30 @@ summary { cursor: pointer; font-weight: 600; }
 .field-meter::-webkit-progress-bar { background: var(--surface-2); border-radius: 999px; }
 .field-meter::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
 .field-meter::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+
+.rank-metrics.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 8px; border-top: 0; }
+.audit-delta {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.audit-delta strong { color: var(--accent); margin: 0 4px; }
+.x-preview-box {
+  margin-top: 10px;
+}
+.x-preview-box summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.x-preview-box summary::-webkit-details-marker { display: none; }
+.x-preview-box .share-preview { margin-top: 10px; max-width: 560px; }
+@media print {
+  .tabbar, .topbar, .share-strip, .x-preview-box { display: none !important; }
+}

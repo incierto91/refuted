@@ -26,6 +26,19 @@ const COUNTRY_CODES = [
   "NI","PY","TW","TZ","UG","GH","ET","DZ","TN","JO","LB","KW","OM","BH","BD","LK","NP","KZ","UZ","GE"
 ].filter((v, i, a) => a.indexOf(v) === i);
 
+function countryLabel(locale: Locale, raw: string): string {
+  const norm = raw.trim().toLowerCase();
+  if (!norm) return "";
+  const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
+  const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
+  for (const code of COUNTRY_CODES) {
+    const canonical = dnEn.of(code) || code;
+    const label = dnLoc.of(code) || canonical;
+    if (canonical.toLowerCase() === norm || label.toLowerCase() === norm || code.toLowerCase() === norm) return label;
+  }
+  return raw;
+}
+
 export function countrySelect(locale: Locale, selected: string): string {
   const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
   const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
@@ -705,7 +718,7 @@ export function threadPage(locale: Locale, title: string, posts: string[]): stri
 export function profilePage(locale: Locale, data: {
   user: { handle: string; display_name: string; orcid: string | null; github?: string; google_sub?: string | null; x_id?: string | null; country?: string; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
   badges: { badge: string }[];
-  critiques: { id: string; paper_id?: string; status: string; kind?: string; paper_title: string; venue?: string; year?: number | null; citation_count?: number; field?: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at?: string }[];
+  critiques: { id: string; paper_id?: string; status: string; kind?: string; paper_title: string; venue?: string; year?: number | null; citation_count?: number; field?: string; original_result?: string; corrected_result?: string; plain_summary?: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at?: string }[];
   calibration: number | null;
   editable: boolean;
   editing?: boolean;
@@ -731,6 +744,7 @@ export function profilePage(locale: Locale, data: {
   const es = locale === "es";
   const u = data.user;
   const country = u.country ?? "";
+  const countryDisplay = countryLabel(locale, country);
   const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
   const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
   const verifiedCount = findings.filter((c) => c.status === "verified").length;
@@ -777,7 +791,7 @@ export function profilePage(locale: Locale, data: {
   })();
 
   const metaBits: string[] = [`@${u.handle}`];
-  if (country) metaBits.push(country);
+  if (countryDisplay) metaBits.push(countryDisplay);
   if (u.affiliation) metaBits.push(u.affiliation);
 
   // Proof-of-work headline (only when user has activity)
@@ -804,7 +818,7 @@ export function profilePage(locale: Locale, data: {
   if (country && data.countryRank === 1 && (data.countryTotal ?? 0) >= 1 && u.reputation > 0) {
     medals.push({
       icon: "◆",
-      title: es ? `#1 en ${country}` : `#1 in ${country}`,
+      title: es ? `#1 en ${countryDisplay}` : `#1 in ${countryDisplay}`,
       sub: es ? "Líder nacional" : "Country leader",
     });
   }
@@ -843,18 +857,24 @@ export function profilePage(locale: Locale, data: {
           <a class="util-btn" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es ? "Publicar en X ↗" : "Post on X ↗"}</a>
           <button type="button" class="util-btn" data-copy="${escapeHtml(data.canonical)}">${es ? "Copiar enlace" : "Copy link"}</button>
         </div>
-      </div>`
+      </div>
+      <details class="x-preview-box">
+        <summary>${es ? "Vista previa de tarjeta para X" : "Preview X card"}</summary>
+        <img class="share-preview" src="/img/u/${escapeHtml(u.handle)}/og.png?lang=${locale}" alt="${escapeHtml(u.display_name)}" loading="lazy">
+      </details>`
     : "";
 
   const rankCard = hasActivity
     ? `<section class="rank-card">
-        <p class="rank-eyebrow">${es ? `Posición mundial${data.totalRanked ? ` · entre ${data.totalRanked}` : ""}` : `World rank${data.totalRanked ? ` · among ${data.totalRanked}` : ""}`}</p>
-        <div class="rank-big">
-          <strong>${data.globalRank ? `#${data.globalRank}` : "—"}</strong>
-          <span>${es ? "por puntos verificados" : "by verified points"}</span>
-        </div>
-        <div class="rank-metrics">
-          <div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos" : "Points"}</span></div>
+        ${data.globalRank
+          ? `<p class="rank-eyebrow">${es ? `Posición mundial${data.totalRanked ? ` · entre ${data.totalRanked}` : ""}` : `World rank${data.totalRanked ? ` · among ${data.totalRanked}` : ""}`}</p>
+             <div class="rank-big">
+               <strong>#${data.globalRank}</strong>
+               <span>${es ? "por puntos verificados" : "by verified points"}</span>
+             </div>`
+          : `<p class="rank-eyebrow">${es ? "Impacto científico verificado" : "Verified scientific impact"}</p>`}
+        <div class="rank-metrics ${data.globalRank ? "" : "cols-3"}">
+          ${data.globalRank ? `<div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos" : "Points"}</span></div>` : ""}
           <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es ? "Hallazgos verificados" : "Verified findings"}</span></div>
           <div class="rank-metric"><strong>${distinctPapers}</strong><span>${es ? "Papers probados" : "Papers tested"}</span></div>
           <div class="rank-metric"><strong>${citationsTested.toLocaleString("en-US")}</strong><span>${es ? "Citas en juego" : "Citations at stake"}</span></div>
@@ -931,9 +951,18 @@ export function profilePage(locale: Locale, data: {
       c.citation_count && c.citation_count > 0 ? `${c.citation_count.toLocaleString("en-US")} ${tr("citations")}` : "",
     ].filter(Boolean);
     const pts = Math.round(Number(c.points_awarded || 0) * 10) / 10;
+    const orig = (c.original_result || "").trim();
+    const corr = (c.corrected_result || "").trim();
+    const summary = (c.plain_summary || "").trim();
+    const deltaHtml = orig && corr
+      ? `<p class="audit-delta"><span>${escapeHtml(orig.slice(0, 95))}${orig.length > 95 ? "…" : ""}</span> <strong>→</strong> <span>${escapeHtml(corr.slice(0, 110))}${corr.length > 110 ? "…" : ""}</span></p>`
+      : summary
+        ? `<p class="audit-delta">${escapeHtml(summary.slice(0, 170))}${summary.length > 170 ? "…" : ""}</p>`
+        : "";
     return `<li class="audit-row">
       <div class="audit-main">
         <a class="audit-title" href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a>
+        ${deltaHtml}
         <div class="audit-meta">
           ${subBits.length ? `<span>${escapeHtml(subBits.join(" · "))}</span>` : ""}
           ${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}

@@ -1346,8 +1346,8 @@ export function createApp(deps: Deps) {
     const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
     if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
-    const critiques = await db.all<{ id: string; paper_id: string; status: string; kind: string; paper_title: string; venue: string; year: number | null; citation_count: number; field: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at: string }>(
-      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
+    const critiques = await db.all<{ id: string; paper_id: string; status: string; kind: string; paper_title: string; venue: string; year: number | null; citation_count: number; field: string; original_result: string; corrected_result: string; plain_summary: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at: string }>(
+      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.original_result, c.corrected_result, c.plain_summary, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
        FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
       [user.id],
     );

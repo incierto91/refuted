@@ -5382,6 +5382,19 @@ var COUNTRY_CODES = [
   "UZ",
   "GE"
 ].filter((v, i, a) => a.indexOf(v) === i);
+function countryLabel(locale, raw2) {
+  const norm = raw2.trim().toLowerCase();
+  if (!norm) return "";
+  const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
+  const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
+  for (const code of COUNTRY_CODES) {
+    const canonical = dnEn.of(code) || code;
+    const label = dnLoc.of(code) || canonical;
+    if (canonical.toLowerCase() === norm || label.toLowerCase() === norm || code.toLowerCase() === norm) return label;
+  }
+  return raw2;
+}
+__name(countryLabel, "countryLabel");
 function countrySelect(locale, selected) {
   const dnLoc = new Intl.DisplayNames([locale === "es" ? "es" : "en"], { type: "region" });
   const dnEn = new Intl.DisplayNames(["en"], { type: "region" });
@@ -5870,6 +5883,7 @@ function profilePage(locale, data) {
   const es2 = locale === "es";
   const u = data.user;
   const country = u.country ?? "";
+  const countryDisplay = countryLabel(locale, country);
   const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
   const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
   const verifiedCount = findings.filter((c) => c.status === "verified").length;
@@ -5907,7 +5921,7 @@ function profilePage(locale, data) {
     return "";
   })();
   const metaBits = [`@${u.handle}`];
-  if (country) metaBits.push(country);
+  if (countryDisplay) metaBits.push(countryDisplay);
   if (u.affiliation) metaBits.push(u.affiliation);
   const headlineParts = [];
   if ((data.demonstrated ?? verifiedCount) > 0) {
@@ -5930,7 +5944,7 @@ function profilePage(locale, data) {
   if (country && data.countryRank === 1 && (data.countryTotal ?? 0) >= 1 && u.reputation > 0) {
     medals.push({
       icon: "\u25C6",
-      title: es2 ? `#1 en ${country}` : `#1 in ${country}`,
+      title: es2 ? `#1 en ${countryDisplay}` : `#1 in ${countryDisplay}`,
       sub: es2 ? "L\xEDder nacional" : "Country leader"
     });
   }
@@ -5961,15 +5975,19 @@ function profilePage(locale, data) {
           <a class="util-btn" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es2 ? "Publicar en X \u2197" : "Post on X \u2197"}</a>
           <button type="button" class="util-btn" data-copy="${escapeHtml(data.canonical)}">${es2 ? "Copiar enlace" : "Copy link"}</button>
         </div>
-      </div>` : "";
+      </div>
+      <details class="x-preview-box">
+        <summary>${es2 ? "Vista previa de tarjeta para X" : "Preview X card"}</summary>
+        <img class="share-preview" src="/img/u/${escapeHtml(u.handle)}/og.png?lang=${locale}" alt="${escapeHtml(u.display_name)}" loading="lazy">
+      </details>` : "";
   const rankCard = hasActivity ? `<section class="rank-card">
-        <p class="rank-eyebrow">${es2 ? `Posici\xF3n mundial${data.totalRanked ? ` \xB7 entre ${data.totalRanked}` : ""}` : `World rank${data.totalRanked ? ` \xB7 among ${data.totalRanked}` : ""}`}</p>
-        <div class="rank-big">
-          <strong>${data.globalRank ? `#${data.globalRank}` : "\u2014"}</strong>
-          <span>${es2 ? "por puntos verificados" : "by verified points"}</span>
-        </div>
-        <div class="rank-metrics">
-          <div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es2 ? "Puntos" : "Points"}</span></div>
+        ${data.globalRank ? `<p class="rank-eyebrow">${es2 ? `Posici\xF3n mundial${data.totalRanked ? ` \xB7 entre ${data.totalRanked}` : ""}` : `World rank${data.totalRanked ? ` \xB7 among ${data.totalRanked}` : ""}`}</p>
+             <div class="rank-big">
+               <strong>#${data.globalRank}</strong>
+               <span>${es2 ? "por puntos verificados" : "by verified points"}</span>
+             </div>` : `<p class="rank-eyebrow">${es2 ? "Impacto cient\xEDfico verificado" : "Verified scientific impact"}</p>`}
+        <div class="rank-metrics ${data.globalRank ? "" : "cols-3"}">
+          ${data.globalRank ? `<div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es2 ? "Puntos" : "Points"}</span></div>` : ""}
           <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es2 ? "Hallazgos verificados" : "Verified findings"}</span></div>
           <div class="rank-metric"><strong>${distinctPapers}</strong><span>${es2 ? "Papers probados" : "Papers tested"}</span></div>
           <div class="rank-metric"><strong>${citationsTested.toLocaleString("en-US")}</strong><span>${es2 ? "Citas en juego" : "Citations at stake"}</span></div>
@@ -6028,9 +6046,14 @@ function profilePage(locale, data) {
       c.citation_count && c.citation_count > 0 ? `${c.citation_count.toLocaleString("en-US")} ${tr("citations")}` : ""
     ].filter(Boolean);
     const pts = Math.round(Number(c.points_awarded || 0) * 10) / 10;
+    const orig = (c.original_result || "").trim();
+    const corr = (c.corrected_result || "").trim();
+    const summary = (c.plain_summary || "").trim();
+    const deltaHtml = orig && corr ? `<p class="audit-delta"><span>${escapeHtml(orig.slice(0, 95))}${orig.length > 95 ? "\u2026" : ""}</span> <strong>\u2192</strong> <span>${escapeHtml(corr.slice(0, 110))}${corr.length > 110 ? "\u2026" : ""}</span></p>` : summary ? `<p class="audit-delta">${escapeHtml(summary.slice(0, 170))}${summary.length > 170 ? "\u2026" : ""}</p>` : "";
     return `<li class="audit-row">
       <div class="audit-main">
         <a class="audit-title" href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a>
+        ${deltaHtml}
         <div class="audit-meta">
           ${subBits.length ? `<span>${escapeHtml(subBits.join(" \xB7 "))}</span>` : ""}
           ${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}
@@ -7581,7 +7604,7 @@ function createApp(deps2) {
     if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
     const critiques = await db.all(
-      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
+      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.original_result, c.corrected_result, c.plain_summary, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
        FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
       [user.id]
     );
