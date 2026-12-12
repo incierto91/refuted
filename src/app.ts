@@ -1346,8 +1346,8 @@ export function createApp(deps: Deps) {
     const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
     if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
-    const critiques = await db.all<{ id: string; status: string; kind: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }>(
-      `SELECT c.id, c.status, c.kind, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded
+    const critiques = await db.all<{ id: string; paper_id: string; status: string; kind: string; paper_title: string; venue: string; year: number | null; citation_count: number; field: string; agent_name: string | null; agent_model: string | null; points_awarded: number; updated_at: string }>(
+      `SELECT c.id, c.paper_id, c.status, c.kind, p.title AS paper_title, p.venue, p.year, p.citation_count, p.field, c.agent_name, c.agent_model, c.points_awarded, c.updated_at
        FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
       [user.id],
     );
@@ -1370,6 +1370,21 @@ export function createApp(deps: Deps) {
       "SELECT DISTINCT agent_name, model_name FROM agent_registrations WHERE user_id = ? ORDER BY created_at DESC LIMIT 5",
       [user.id],
     );
+    const totalRankedRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0 AND reputation > 0");
+    const higherRow = user.reputation > 0
+      ? await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0 AND reputation > ?", [user.reputation])
+      : null;
+    const globalRank = higherRow ? Number(higherRow.n) + 1 : null;
+    const totalRanked = Number(totalRankedRow?.n ?? 0);
+    let countryRank: number | null = null;
+    let countryTotal = 0;
+    if (user.country && user.reputation > 0) {
+      const cTot = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0 AND country = ? AND reputation > 0", [user.country]);
+      const cHi = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0 AND country = ? AND reputation > ?", [user.country, user.reputation]);
+      countryTotal = Number(cTot?.n ?? 0);
+      countryRank = Number(cHi?.n ?? 0) + 1;
+    }
+    const statusFilter = ["all", "verified", "pending", "other"].includes(c.req.query("status") ?? "") ? (c.req.query("status") as string) : "all";
     const isOwner = viewerUser?.id === user.id;
     const notice = c.req.query("merged") === "1"
       ? "merged"
@@ -1388,6 +1403,11 @@ export function createApp(deps: Deps) {
       notice,
       origin: origin(c),
       agents,
+      globalRank,
+      totalRanked,
+      countryRank,
+      countryTotal,
+      statusFilter,
       providers: {
         google: Boolean(deps.env.googleClientId && deps.env.googleClientSecret),
         github: Boolean(deps.env.githubClientId),
