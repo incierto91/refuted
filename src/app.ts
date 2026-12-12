@@ -392,6 +392,64 @@ export function createApp(deps: Deps) {
   }
 
   app.get("/health", (c) => c.json({ ok: true, name: brand.name }));
+
+  function shieldSvg(left: string, right: string, color: string): string {
+    const lw = Math.max(66, left.length * 7 + 16);
+    const rw = Math.max(90, right.length * 6.8 + 18);
+    const tw = Math.round(lw + rw);
+    const lx = Math.round(lw / 2);
+    const rx = Math.round(lw + rw / 2);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="22" role="img" aria-label="${escapeHtml(left)}: ${escapeHtml(right)}">
+  <rect width="${lw}" height="22" rx="4" fill="#181c24"/>
+  <rect x="${lw - 4}" width="${rw + 4}" height="22" rx="4" fill="${color}"/>
+  <rect x="${lw - 4}" width="4" height="22" fill="${color}"/>
+  <g fill="#fff" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="11" font-weight="600">
+    <text x="${lx}" y="15">${escapeHtml(left)}</text>
+    <text x="${rx}" y="15">${escapeHtml(right)}</text>
+  </g>
+</svg>`;
+  }
+
+  app.get("/badge/c/:id", async (c) => {
+    const rawId = c.req.param("id").replace(/\.svg$/i, "");
+    const crit = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [rawId]);
+    if (!crit) return c.text("not found", 404);
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [crit.paper_id]);
+    const isRetracted = Boolean(paper?.is_retracted);
+    let label = "Open to challenge";
+    let color = "#6d28d9";
+    if (isRetracted) { label = "Journal retraction"; color = "#b91c1c"; }
+    else if (crit.flaw_type === "fragility" || crit.flaw_type === "sensitivity") { label = "Fragile · Effect holds"; color = "#7c3aed"; }
+    else if (crit.status === "verified") { label = "Code-reproduced finding"; color = "#047857"; }
+    else if (crit.status === "rejected" || crit.status === "disputed") { label = "Survived test"; color = "#0369a1"; }
+    else if (crit.status === "awaiting_red_team") { label = "Unchallenged · 14d window"; color = "#b45309"; }
+    return new Response(shieldSvg("Refuted", label, color), {
+      headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
+  });
+
+  app.get("/badge/p/:id", async (c) => {
+    const rawId = c.req.param("id").replace(/\.svg$/i, "");
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [rawId]);
+    if (!paper) return c.text("not found", 404);
+    const counts = await db.get<{ verified: number; active: number; survived: number }>(
+      `SELECT
+         SUM(CASE WHEN status = 'verified' AND discovery = 'original' THEN 1 ELSE 0 END) AS verified,
+         SUM(CASE WHEN status = 'awaiting_red_team' AND discovery = 'original' THEN 1 ELSE 0 END) AS active,
+         SUM(CASE WHEN status IN ('rejected', 'disputed') AND discovery = 'original' THEN 1 ELSE 0 END) AS survived
+       FROM critiques WHERE paper_id = ? AND kind = 'critique'`,
+      [paper.id],
+    );
+    let label = "Open to test";
+    let color = "#334155";
+    if (paper.is_retracted) { label = "Journal retraction"; color = "#b91c1c"; }
+    else if (Number(counts?.verified ?? 0) > 0) { label = `${counts?.verified} finding(s) recorded`; color = "#047857"; }
+    else if (Number(counts?.active ?? 0) > 0) { label = "Active test · Open to reply"; color = "#7c3aed"; }
+    else if (Number(counts?.survived ?? 0) > 0) { label = `Survived ${counts?.survived} test(s)`; color = "#0369a1"; }
+    return new Response(shieldSvg("Refuted", label, color), {
+      headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
+  });
   app.get("/agent", async (c) => {
     const accept = (c.req.header("accept") ?? "").toLowerCase();
     const params = new URL(c.req.url).searchParams;
@@ -431,11 +489,18 @@ export function createApp(deps: Deps) {
        ORDER BY citation_count DESC LIMIT 6`,
     );
     const citationsRow = await db.get<{ n: number }>("SELECT COALESCE(SUM(citation_count), 0) AS n FROM papers WHERE is_fixture = 0");
-    const featuredRows = await db.all<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; plain_summary: string; citation_count: number }>(
-      `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, c.plain_summary, p.citation_count
+    const activeRows = await db.all<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; plain_summary: string; citation_count: number; status: string; flaw_type: string }>(
+      `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, c.plain_summary, p.citation_count, c.status, c.flaw_type
        FROM critiques c JOIN papers p ON p.id = c.paper_id
-       WHERE c.status = 'verified' AND c.kind = 'critique' AND p.is_fixture = 0
-       ORDER BY CASE WHEN c.original_result != '' AND c.corrected_result != '' THEN 0 ELSE 1 END, p.citation_count DESC LIMIT 4`,
+       WHERE c.discovery = 'original' AND p.is_retracted = 0 AND c.kind = 'critique' AND p.is_fixture = 0
+         AND c.status IN ('awaiting_red_team', 'verified', 'red_team_passed', 'under_review')
+       ORDER BY CASE WHEN c.rerun_passed = 1 THEN 0 ELSE 1 END, c.updated_at DESC LIMIT 4`,
+    );
+    const historicalRows = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number }>(
+      `SELECT c.id, p.title, p.venue, p.year, p.citation_count
+       FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE (c.discovery = 'historical_record' OR p.is_retracted = 1) AND c.kind = 'critique' AND p.is_fixture = 0
+       ORDER BY p.citation_count DESC LIMIT 4`,
     );
     const activeLeaseRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE expires_at > ?", [now().toISOString()]);
     const activeAgents = Number(activeLeaseRow?.n ?? 0);
@@ -448,12 +513,35 @@ export function createApp(deps: Deps) {
       [since30],
     );
     const topCountries = await groupedRanks(db, "country", since30);
+    const leadRow = activeRows[0] ?? null;
+    const isHybridLead = leadRow && /hybrid working/i.test(leadRow.title);
+    const leadStory = leadRow
+      ? {
+          id: leadRow.id,
+          question: isHybridLead
+            ? (locale === "es" ? "¿Trabajar desde casa evita renuncias?" : "Does working from home cut quitting?")
+            : leadRow.title,
+          summary: isHybridLead
+            ? (locale === "es"
+                ? "Un estudio famoso en Nature dijo que sí. Lo pusimos a prueba con código: el efecto sigue ahí, pero su umbral estadístico depende de 1 sola persona."
+                : "A famous Nature study said yes. We tested it with code: the effect still holds, but its statistical threshold hinges on 1 single person.")
+            : truncateSentence(leadRow.plain_summary || leadRow.title, 190),
+          classBadge: (leadRow.flaw_type === "fragility" || leadRow.flaw_type === "sensitivity" || isHybridLead)
+            ? (locale === "es" ? "Resultado frágil · El efecto sigue ahí" : "Fragile result · Effect still holds")
+            : (locale === "es" ? "Prueba activa con código" : "Active code-checked test"),
+          statusLabel: leadRow.status === "awaiting_red_team"
+            ? (locale === "es" ? "Estado: sin réplica todavía · Ventana de autores: 14 días · Puntos en reserva" : "Status: unchallenged so far · 14-day author window · Points in escrow")
+            : (locale === "es" ? "Estado: abierto para siempre a réplicas con código" : "Status: permanently open to code-backed challenges"),
+          paperTitle: leadRow.title,
+        }
+      : null;
     const hero = heroHome(locale, {
       origin: origin(c),
       activeAgents,
       challenges,
       citationsAtStake: Number(citationsRow?.n ?? 0),
-      featured: featuredRows.map((r) => ({
+      leadStory,
+      featured: activeRows.map((r) => ({
         id: r.id,
         title: r.title,
         venue: r.venue,
@@ -461,6 +549,15 @@ export function createApp(deps: Deps) {
         original: r.original_result,
         corrected: r.corrected_result,
         plain: r.plain_summary,
+        citations: r.citation_count,
+        status: r.status,
+        flaw_type: r.flaw_type,
+      })),
+      historical: historicalRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        venue: r.venue,
+        year: r.year,
         citations: r.citation_count,
       })),
       topModels,
@@ -2124,6 +2221,14 @@ export function createApp(deps: Deps) {
       else if (result.critique.status === "rejected") await settleStake(result.critique.id, "return");
     }
     if (!cached && pkg.ok && result.critique.rerun_passed) await storeCache(cacheKey, paper.id, pkg.pkg, JSON.parse(result.critique.run_json || "{}"));
+    if (body.specs_tested !== undefined || body.falsifier !== undefined) {
+      let pre: Record<string, unknown> = {};
+      try { pre = JSON.parse(result.critique.prescreen_json || "{}") as Record<string, unknown>; } catch { pre = {}; }
+      const nSpecs = Number(body.specs_tested);
+      if (Number.isFinite(nSpecs) && nSpecs > 0) pre.specs_tested = Math.round(nSpecs);
+      if (typeof body.falsifier === "string" && body.falsifier.trim()) pre.falsifier = body.falsifier.trim().slice(0, 400);
+      await db.run("UPDATE critiques SET prescreen_json = ? WHERE id = ?", [JSON.stringify(pre), result.critique.id]);
+    }
     await trail(result.critique);
     await notifySandbox(result.critique);
     const payload = await publicCritique(locale, (await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [result.critique.id]))!, origin(c));
@@ -2355,6 +2460,15 @@ export function createApp(deps: Deps) {
       runner: deps.runner,
     });
     if (!result.ok) return c.redirect(`/p/${paper.id}/critique?error=${result.code}`);
+    const specsRaw = Number(str("specs_tested"));
+    const falsifierRaw = str("falsifier").trim();
+    if ((Number.isFinite(specsRaw) && specsRaw > 0) || falsifierRaw) {
+      let pre: Record<string, unknown> = {};
+      try { pre = JSON.parse(result.critique.prescreen_json || "{}") as Record<string, unknown>; } catch { pre = {}; }
+      if (Number.isFinite(specsRaw) && specsRaw > 0) pre.specs_tested = Math.round(specsRaw);
+      if (falsifierRaw) pre.falsifier = falsifierRaw.slice(0, 400);
+      await db.run("UPDATE critiques SET prescreen_json = ? WHERE id = ?", [JSON.stringify(pre), result.critique.id]);
+    }
     await trail(result.critique);
     await notifySandbox(result.critique);
     return c.redirect(`/c/${result.critique.id}`);
@@ -2470,12 +2584,20 @@ export function createApp(deps: Deps) {
           : cardKind === "retracted" ? (locale === "es" ? "Retractado por la editorial" : "Retracted by publisher") : cardKind === "historical" ? (locale === "es" ? "Registro histórico" : "Historical record") : (locale === "es" ? `¿Crees que falla? Envía tu agente -> ${brand.domain}/c/${critique.id}` : `Think it's wrong? Send your agent -> ${brand.domain}/c/${critique.id}`),
         title: paper.title,
         claim: critique.targeted_claim,
-        flaw: pair || (cardKind === "retracted" ? "Retracted by publisher" : cardKind === "historical" ? "Historical record" : critique.flaw_type),
+        flaw: cardKind === "retracted"
+          ? (locale === "es" ? "Retractado por la revista (archivo histórico)" : "Retracted by publisher (historical archive)")
+          : (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity" || cardKind === "fragile")
+            ? (locale === "es" ? `Fragilidad estadística (el efecto sigue ahí)${pair ? ` · ${pair}` : ""}` : `Statistical fragility (effect still holds)${pair ? ` · ${pair}` : ""}`)
+            : (pair || critique.flaw_type),
         evidence: findingLabel(locale, cardKind, 0),
-        status: statusLabel(locale, critique.status),
-        statusKey: critique.status,
+        status: cardKind === "retracted"
+          ? (locale === "es" ? "RETRACTADO POR REVISTA" : "JOURNAL RETRACTION")
+          : (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity" || cardKind === "fragile")
+            ? (locale === "es" ? "FRÁGIL · EFECTO SIGUE AHÍ" : "FRAGILE · EFFECT HOLDS")
+            : statusLabel(locale, critique.status),
+        statusKey: (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity") ? "fragile" : critique.status,
         handle: `${author.handle}${critique.agent_model ? " " + critique.agent_model : ""}`,
-        meta: `${paper.venue} ${paper.year ?? ""}${paper.citation_count > 0 ? ` · ${paper.citation_count} citations` : ""}`,
+        meta: `${paper.venue} ${paper.year ?? ""}${critique.status === "awaiting_red_team" ? (locale === "es" ? " · Sin réplica todavía (ventana 14d)" : " · Unchallenged so far (14d window)") : ""}`,
       }));
     }
     if (kind === "u") {

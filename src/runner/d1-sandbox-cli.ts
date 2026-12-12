@@ -16,5 +16,5 @@ const db = new D1HttpDb({ accountId, databaseId, apiToken });
 const runner = new DockerReproRunner();
 const now = new Date();
 const settled = await settlePending(db, runner, now);
-const promoted = await autoPromoteExpiredRedTeam(db, now, 72);
+const promoted = await autoPromoteExpiredRedTeam(db, now, 336);
 console.log(JSON.stringify({ ok: true, runner: runner.name, settledCount: settled.length, settled, autoPromotedCount: promoted.length, promoted }, null, 2));

@@ -746,7 +746,13 @@ async function awardVerified(db: Db, critiqueId: string, now: Date) {
   );
   const evidence = (isEvidenceLevel(critique.evidence_level) ? critique.evidence_level : "conjecture") as EvidenceLevel;
   const scoreInput = { evidence, citations: paper.citation_count, firstToDocument: !earlier };
-  const points = critiquePoints(scoreInput);
+  const rawPoints = critiquePoints(scoreInput);
+  const priorSameFlaw = await db.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND flaw_type = ? AND status = 'verified' AND id != ?`,
+    [critique.author_id, critique.flaw_type, critique.id],
+  );
+  const priorN = Number(priorSameFlaw?.n ?? 0);
+  const points = rawPoints > 0 ? Math.max(1, Math.round(rawPoints / (1 + 0.5 * priorN))) : 0;
   const author = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]);
   if (!author) return;
   await creditUser(db, author, points, "verified_critique", critique.id, formulaRecord(scoreInput, points), now);
@@ -1202,7 +1208,7 @@ export async function releaseExpiredLeases(db: Db, now: Date) {
 export async function autoPromoteExpiredRedTeam(
   db: Db,
   now: Date,
-  windowHours = 72,
+  windowHours = 336,
 ): Promise<string[]> {
   const cutoff = new Date(now.getTime() - windowHours * 3600 * 1000).toISOString();
   const candidates = await db.all<CritiqueRow>(
@@ -1233,9 +1239,9 @@ export async function autoPromoteExpiredRedTeam(
       paperId: c.paper_id,
       critiqueId: c.id,
       actorId: c.author_id,
-      kind: "critique_auto_promoted_72h",
-      en: `Auto-promoted after ${windowHours}h unchallenged.`,
-      es: `Promovido automáticamente tras ${windowHours}h sin réplica.`,
+      kind: "critique_settled_14d",
+      en: `Settled after ${Math.round(windowHours / 24)}-day author & challenge window.`,
+      es: `Cerrada la ventana de ${Math.round(windowHours / 24)} días para autores y réplicas.`,
       now,
     });
     promoted.push(c.id);
@@ -1267,7 +1273,7 @@ export async function runDaily(
       /* corpus pull is best-effort */
     }
   }
-  await autoPromoteExpiredRedTeam(db, now, 72);
+  await autoPromoteExpiredRedTeam(db, now, 336);
   await applyReputationDecay(db, now);
   await releaseExpiredLeases(db, now);
 }

@@ -84,12 +84,13 @@ describe("production path", () => {
     expect(row?.status).not.toBe("verified");
   });
 
-  it("auto-promotes unchallenged awaiting_red_team findings after 72h and respects active counters", async () => {
+  it("never promotes on 72h silence and settles only after 14-day author window with no active counters", async () => {
     const db = openSqlite(":memory:");
     await bootDb(db);
     const t0 = "2026-12-01T00:00:00.000Z";
-    const tFresh = "2026-12-03T12:00:00.000Z";
-    const tCheck = new Date("2026-12-04T01:00:00.000Z"); // >72h after t0, <72h after tFresh
+    const tFresh = "2026-12-10T12:00:00.000Z";
+    const t72h = new Date("2026-12-04T01:00:00.000Z"); // 73h after t0 -> MUST NOT promote
+    const tCheck = new Date("2026-12-15T01:00:00.000Z"); // >14d after t0, <14d after tFresh
     await db.run(
       `INSERT INTO users (id, handle, display_name, affiliation, created_at, updated_at) VALUES ('u1', 'tester.one', 'Tester', 'Independent', ?, ?)`,
       [t0, t0],
@@ -130,7 +131,12 @@ describe("production path", () => {
       [tFresh, tFresh],
     );
 
-    const promoted = await autoPromoteExpiredRedTeam(db, tCheck, 72);
+    // At 73h silence, nothing promotes (aligned with 14-day author window)
+    const promotedAt72 = await autoPromoteExpiredRedTeam(db, t72h);
+    expect(promotedAt72).toEqual([]);
+
+    // At 14d+, unchallenged finding settles while fresh & contested stay awaiting_red_team
+    const promoted = await autoPromoteExpiredRedTeam(db, tCheck);
     expect(promoted).toEqual(["c_old"]);
 
     const oldRow = await db.get<{ status: string; points_awarded: number }>("SELECT status, points_awarded FROM critiques WHERE id = 'c_old'");
