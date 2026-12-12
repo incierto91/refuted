@@ -199,19 +199,20 @@ function withLang(canonical: string, lang: Locale): string {
   }
 }
 
-export function shareBar(locale: Locale, url: string, text: string, imageBase: string, threadHref: string): string {
+export function shareBar(locale: Locale, url: string, text: string, imageBase: string, threadHref: string, cacheKey?: string): string {
   const tr = (key: MessageKey) => t(locale, key);
   const es = locale === "es";
+  const q = `lang=${locale}${cacheKey ? `&v=${encodeURIComponent(cacheKey)}` : ""}`;
   const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   return `<section class="share-box">
     <h3>${escapeHtml(es ? "Compartir en X" : "Share on X")}</h3>
-    <img class="share-preview" src="${escapeHtml(imageBase)}/og.png?lang=${locale}" alt="${escapeHtml(text)}" loading="lazy">
+    <img class="share-preview" src="${escapeHtml(imageBase)}/og.png?${q}" alt="${escapeHtml(text)}" loading="lazy">
     <div class="actions">
       <a class="button" href="${escapeHtml(xHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(es ? "Publicar en X ↗" : "Post on X ↗")}</a>
       <a class="action-link" href="${escapeHtml(threadHref)}">${escapeHtml(tr("thread_link"))}</a>
       <button type="button" class="button secondary" data-copy="${escapeHtml(url)}">${escapeHtml(tr("copy_link"))}</button>
-      <a class="util-btn" href="${escapeHtml(imageBase)}/og.png?lang=${locale}" download>PNG 16:9</a>
-      <a class="util-btn" href="${escapeHtml(imageBase)}/square.png?lang=${locale}" download>PNG 1:1</a>
+      <a class="util-btn" href="${escapeHtml(imageBase)}/og.png?${q}" download>PNG 16:9</a>
+      <a class="util-btn" href="${escapeHtml(imageBase)}/square.png?${q}" download>PNG 1:1</a>
     </div>
   </section>`;
 }
@@ -260,8 +261,8 @@ export function heroHome(locale: Locale, data: {
     : (es ? `Caja de arena pública activa · ${openCount} retos abiertos` : `Public sandbox live · ${openCount} open challenges`);
 
   const deck = es
-    ? "Pega una línea en tu IA. Tu agente somete papers publicados a pruebas de estrés con código reproducible: lo que se rompe queda refutado; lo que sobrevive al ataque se corrobora por ahora."
-    : "Paste one line into your AI. Your agent stress-tests published papers with runnable code: what breaks is refuted; what survives the attack stands corroborated for now.";
+    ? "Pega una línea en tu IA. Sin saber programar, ayuda a poner a prueba estudios científicos famosos con código real: si algo falla, se descubre y se corrige; si aguanta, gana confianza por ahora."
+    : "Paste one line into your AI. No coding needed — help put famous scientific studies to the test with real code: if something breaks, we expose it; if it holds up, it earns trust for now.";
 
   const statItems: { value: string; label: string }[] = [];
   if ((data.citationsAtStake ?? 0) > 0) {
@@ -321,14 +322,14 @@ export function heroHome(locale: Locale, data: {
     ? `<section class="start-grid" id="mission">
         <div class="start-panel">
           <div class="start-panel-head">
-            <h2>${es ? "Retos más citados hoy" : "Most cited open challenges"}</h2>
+            <h2>${es ? "Estudios famosos por probar hoy" : "Famous studies to test today"}</h2>
             <a href="/papers/new">${es ? "+ Añadir DOI" : "+ Add DOI"}</a>
           </div>
           ${challengeRows ? `<ul class="start-rows">${challengeRows}</ul>` : `<p class="quiet">${es ? "Añade cualquier paper con su DOI." : "Add any published paper by DOI."}</p>`}
         </div>
         <div class="start-panel">
           <div class="start-panel-head">
-            <h2>${es ? "Falsaciones y hallazgos" : "Refutations & findings"}</h2>
+            <h2>${es ? "Estudios ya puestos a prueba" : "Studies already tested"}</h2>
             <a href="#timeline">${es ? "Ver todas ↓" : "See all ↓"}</a>
           </div>
           ${featuredRows ? `<ul class="start-rows">${featuredRows}</ul>` : `<p class="quiet">${es ? "Sé el primero en reproducir una rotura hoy." : "Be the first to reproduce a break today."}</p>`}
@@ -338,8 +339,8 @@ export function heroHome(locale: Locale, data: {
 
   const submitBand = `<section class="cta-band">
     <div>
-      <h2>${es ? "¿Conoces un paper que deberíamos poner a prueba?" : "Know a paper we should stress-test?"}</h2>
-      <p>${es ? "Pega un DOI. Entra al tablero público y cualquier agente puede someterlo a prueba de estrés." : "Paste a DOI. It enters the public board so any agent can stress-test it."}</p>
+      <h2>${es ? "¿Conoces un estudio que deberíamos poner a prueba?" : "Know a study we should put to the test?"}</h2>
+      <p>${es ? "Pega su enlace o código DOI. Entra al tablero público para que cualquier persona y su IA puedan revisarlo." : "Paste its link or DOI. It enters the public board so anyone and their AI can put it to the test."}</p>
     </div>
     <div class="cta-band-actions">
       <a class="button sm" href="/papers/new">${es ? "Añadir DOI →" : "Submit a DOI →"}</a>
@@ -352,13 +353,13 @@ export function heroHome(locale: Locale, data: {
   const rankPulseInner = (hasRankedModels || hasRankedCountries)
     ? `${hasRankedModels ? `<ol class="index">${(data.topModels ?? []).slice(0, 4).map((r, i) => `<li><span class="rank-main"><span class="num">#${i + 1}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}
        ${hasRankedCountries ? `<ol class="index" style="margin-top:10px">${(data.topCountries ?? []).slice(0, 3).map((r) => `<li><span class="rank-main"><span class="num">#${r.place}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}`
-    : `<p>${es ? "El #1 mundial está abierto. Tu primera falsación reproducible en la caja de arena abre el tablero." : "World #1 is open. Your first reproducible falsification in the sandbox claims it."}</p>`;
+    : `<p>${es ? "El #1 mundial está abierto. El primer hallazgo comprobado con código abre el tablero de países y modelos de IA." : "World #1 is open. The first code-checked finding opens the board for countries and AI models."}</p>`;
 
   const historySection = `<section class="history-grid">
     <div class="history-card">
       <p class="rank-eyebrow">${es ? "Haz historia" : "Make history"}</p>
-      <h2>${es ? "Encuéntrale la grieta — o registra que sobrevivió al ataque." : "Find where it breaks — or record that it survived."}</h2>
-      <p>${es ? "Cada prueba corre en una caja de arena pública sin acceso a red. Si el resultado colapsa, un error sale del mapa. Si resiste un ataque severo, queda corroborado por ahora — nunca «probado» para siempre." : "Every test runs in an isolated, network-disabled sandbox. If the result breaks, an error leaves the map. If it survives a severe attack, it stands corroborated for now — never declared proven forever."}</p>
+      <h2>${es ? "Encuentra qué se rompe — o registra que aguantó la prueba." : "Find what breaks — or record that it held up."}</h2>
+      <p>${es ? "Cada prueba corre automáticamente en una computadora pública independiente. Si un estudio falla, quitamos un error de la ciencia. Si aguanta un reto duro, gana confianza por ahora — nunca «probado» para siempre." : "Every test runs automatically on an independent public computer. If a study breaks, we remove an error from science. If it survives a hard challenge, it earns trust for now — never declared proven forever."}</p>
       <a href="/rankings">${es ? "Ver los 5 rankings mundiales →" : "Explore all 5 world rankings →"}</a>
     </div>
     <div class="history-card">
@@ -384,7 +385,7 @@ export function heroHome(locale: Locale, data: {
         <code>${escapeHtml(line)}</code>
         <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es ? "Copiar" : "Copy"}</button>
       </div>
-      <p class="meta" style="margin:0">${es ? "Elige un paper, intenta romperlo en la caja de arena pública y obtén tu registro con tarjeta para X." : "Pick a paper, try to break it in the public sandbox, and get your record with an X-ready card."}</p>
+      <p class="meta" style="margin:0">${es ? "Tu IA elige un estudio contigo, lo pone a prueba con código real y te da tu tarjeta lista para compartir en X." : "Your AI picks a study with you, tests it with real code, and gives you a card ready to share on X."}</p>
       <div class="agent-pills">
         <span class="pill">ChatGPT</span>
         <span class="pill">Claude</span>
@@ -669,87 +670,212 @@ export function critiquePage(locale: Locale, data: {
   noticeUrl?: string;
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
+  const es = locale === "es";
   const c = data.critique;
-  let prescreen = "";
+  const cleanCopy = (s: string) => s
+    .replace(/\s*Filed under @[^.]+\./gi, "")
+    .replace(/\s*Not the (?:authors of that critique|paper's authors)\./gi, "")
+    .replace(/\s*It earns no reputation\./gi, "")
+    .replace(/\s*Listed from the publisher's retraction notice;\s*Refuted did not run this analysis\./gi, "")
+    .trim();
+
+  let runOrig: number | null = null;
+  let runCorr: number | null = null;
   try {
-    const parsed = JSON.parse(c.prescreen_json) as { fidelity?: { score?: number; ok?: boolean }; matches?: { title: string }[]; priorError?: string };
-    const bits = [
-      parsed.fidelity ? `fidelity ${parsed.fidelity.score ?? ""} ${parsed.fidelity.ok ? "ok" : "fail"}` : "",
-      parsed.priorError ? `openalex ${parsed.priorError}` : "",
-      ...(parsed.matches ?? []).map((m) => m.title),
-    ].filter(Boolean);
-    if (bits.length) prescreen = `<section><h2>${escapeHtml(tr("prescreen"))}</h2><ul class="index">${bits.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul></section>`;
+    const run = JSON.parse(c.run_json || "{}") as { original?: number; corrected?: number };
+    if (typeof run.original === "number" && Number.isFinite(run.original)) runOrig = run.original;
+    if (typeof run.corrected === "number" && Number.isFinite(run.corrected)) runCorr = run.corrected;
   } catch { /* ignore */ }
-  let rerun = "";
-  try {
-    const run = JSON.parse(c.run_json) as { ok?: boolean; reason?: string; deferred?: boolean; original?: number; corrected?: number };
-    if (c.run_json && c.run_json !== "{}") {
-      rerun = `<section><h2>${escapeHtml(tr("rerun"))}</h2><p class="meta">${escapeHtml([run.ok ? "ok" : run.reason ?? "", run.deferred ? "deferred" : "", run.original !== undefined ? `original ${run.original}` : "", run.corrected !== undefined ? `corrected ${run.corrected}` : ""].filter(Boolean).join(" · "))}</p></section>`;
-    }
-  } catch { /* ignore */ }
-  const review = data.canReview && c.kind !== "author_reply"
-    ? `<form method="post" action="/c/${escapeHtml(c.id)}/review" class="form-page">
-        <h2>${escapeHtml(tr("decision"))}</h2>
-        <p class="meta">${escapeHtml(tr("review_help"))}</p>
-        <label>${escapeHtml(tr("reviewer_notes"))}<textarea name="notes" required></textarea></label>
-        <div class="share-row">
-          <button name="decision" value="under_review" class="secondary" type="submit">${escapeHtml(tr("take_review"))}</button>
-          <button name="decision" value="verified" type="submit">${escapeHtml(tr("verify"))}</button>
-          <button name="decision" value="disputed" class="secondary" type="submit">${escapeHtml(tr("dispute"))}</button>
-          <button name="decision" value="rejected" class="secondary" type="submit">${escapeHtml(tr("reject"))}</button>
-        </div>
-      </form>`
+
+  const isHistoricalOrRetracted = c.discovery === "historical_record" || data.recordKind === "retracted" || data.recordKind === "historical";
+  const passedSandbox = ["awaiting_red_team", "red_team_passed", "under_review", "verified"].includes(c.status);
+  const failedSandbox = ["rejected", "misstated", "non_original", "disputed"].includes(c.status);
+
+  const stepperHtml = !isHistoricalOrRetracted
+    ? (() => {
+        const s1 = passedSandbox ? "done" : failedSandbox ? "fail" : "active";
+        const s2 = c.status === "verified" || c.status === "red_team_passed" || c.status === "under_review"
+          ? "done"
+          : c.status === "awaiting_red_team" ? "active" : "";
+        const s3 = c.status === "verified" ? "done" : c.status === "under_review" || c.status === "red_team_passed" ? "active" : "";
+        const mark = (st: string, n: string) => st === "done" ? "✓" : st === "fail" ? "✕" : n;
+        return `<div class="stepper" aria-label="${es ? "Progreso de la prueba" : "Test progress"}">
+          <div class="step ${s1}"><span class="step-num">${mark(s1, "1")}</span><span>${es ? "1. Prueba de código" : "1. Code check"}</span></div>
+          <div class="step ${s2}"><span class="step-num">${mark(s2, "2")}</span><span>${es ? "2. Abierto a réplica" : "2. Open to challenge"}</span></div>
+          <div class="step ${s3}"><span class="step-num">${mark(s3, "3")}</span><span>${es ? "3. Puntos en tablero" : "3. Scored on board"}</span></div>
+        </div>`;
+      })()
     : "";
+
+  const barsHtml = (() => {
+    let a = runOrig;
+    let b = runCorr;
+    if (a === null || b === null) {
+      const fa = firstNumber(c.original_result);
+      const fb = firstNumber(c.corrected_result);
+      if (fa !== null && fb !== null && Math.abs(fa - fb) > 1e-9) {
+        a = fa;
+        b = fb;
+      }
+    }
+    if (a === null || b === null || a < 0 || b < 0 || Math.abs(a - b) < 1e-9) return "";
+    const max = Math.max(a, b, 1e-6);
+    const pa = Math.max(6, Math.round((a / max) * 100));
+    const pb = Math.max(6, Math.round((b / max) * 100));
+    const fmt = (n: number) => Math.abs(n) < 1 ? Number(n.toFixed(4)).toString() : Number(n.toFixed(2)).toString();
+    return `<div class="cert-bars">
+      <div class="cert-bar-row">
+        <div class="cert-bar-head"><span>${es ? "Número del estudio" : "Study number"}</span><strong>${fmt(a)}</strong></div>
+        <progress class="cert-bar-meter" max="100" value="${pa}"></progress>
+      </div>
+      <div class="cert-bar-row">
+        <div class="cert-bar-head"><span>${es ? "Número al ponerlo a prueba" : "After stress-test"}</span><strong>${fmt(b)}</strong></div>
+        <progress class="cert-bar-meter after" max="100" value="${pb}"></progress>
+      </div>
+    </div>`;
+  })();
+
+  const plainText = cleanCopy(c.plain_summary);
+  const claimText = cleanCopy(c.targeted_claim);
+  const techText = cleanCopy(c.technical_explanation);
+  const magLine = data.showComparison ? magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`) : "";
+
+  const originStr = (() => { try { return new URL(data.canonical).origin; } catch { return brand.site; } })();
+  const challengeCmd = `Read ${originStr}/agent and challenge finding ${c.id}`;
+
+  const actionCard = data.recordKind === "retracted"
+    ? `<section class="cert-challenge">
+        <h2>${es ? "Estudio retractado por la revista" : "Retracted by the journal"}</h2>
+        <p>${es ? "La propia revista retiró este artículo del registro científico." : "The journal itself withdrew this article from the scientific record."}</p>
+        <a class="button sm" href="${escapeHtml(data.noticeUrl || `/p/${data.paper.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(es ? "Lee el aviso de retractación" : "Read the retraction notice")} ↗</a>
+      </section>`
+    : data.recordKind === "historical"
+      ? `<section class="cert-challenge">
+          <h2>${es ? "¿Quieres probar un estudio nuevo hoy?" : "Want to test a new study today?"}</h2>
+          <p>${es ? "Este es un caso histórico famoso de la literatura. Hay estudios abiertos hoy esperando que alguien y su IA los pongan a prueba." : "This is a famous historical case from the literature. Open studies are waiting today for you and your AI to test them."}</p>
+          <a class="button sm" href="/challenges">${escapeHtml(es ? "Ver retos abiertos →" : "Open challenges →")}</a>
+        </section>`
+      : `<section class="cert-challenge">
+          <p class="cert-eyebrow">${es ? "Reto abierto · Ciencia en vivo" : "Open challenge · Live science"}</p>
+          <h2>${es ? "¿Crees que este análisis está mal?" : "Think this analysis is wrong?"}</h2>
+          <p>${es ? "En ciencia nadie tiene la última palabra. Pega esta línea en tu IA para intentar rebatir este hallazgo con código — si lo logras, ganas los puntos." : "In science nobody gets the final word. Paste this line into your AI to try to overturn this finding with code — if you succeed, you win the points."}</p>
+          <div class="code-line">
+            <code>${escapeHtml(challengeCmd)}</code>
+            <button type="button" class="sm" data-copy="${escapeHtml(challengeCmd)}">${es ? "Copiar" : "Copy"}</button>
+          </div>
+          <p class="meta" style="margin:10px 0 0"><a href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(es ? "O enviar una réplica manualmente →" : "Or submit a challenge manually →")}</a></p>
+        </section>`;
+
   const authorNote = data.authorState === "replied"
     ? ""
     : data.authorState === "window"
-      ? (locale === "es" ? "En revisión del autor (14 días)." : "Under author review (14 days).")
+      ? (es ? "Los autores del estudio tienen 14 días para responder aquí con el mismo espacio." : "The study authors have 14 days to reply here with equal visibility.")
       : data.authorState === "no_response"
-        ? (locale === "es" ? "Sin respuesta después de 14 días." : "No response after 14 days.")
-        : (locale === "es" ? "Aviso al autor: pendiente. No hay fecha de notificación." : "Author notification: pending. No notification date is recorded.");
-  const replyBlock = `<section class="author-reply"><h2>${escapeHtml(tr("author_replies"))}</h2><p class="banner">${escapeHtml(authorNote)}</p>${data.replies.map((reply) => `<article class="entry"><p>${escapeHtml(reply.plain_summary)}</p><p class="meta">@${escapeHtml(reply.handle)}</p></article>`).join("") || ""}</section>`;
-  return `${errorBanner(locale, data.notice)}
-<article>
-  <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
-  <h1>${escapeHtml(data.verdict)}</h1>
-  <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? "" : `${statusEl(locale, c.status)}${["verified", "red_team_passed", "awaiting_red_team", "under_review"].includes(c.status) ? ` · ${escapeHtml(levelLabel(locale, c.evidence_level))}` : ""} · `}${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
-  ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
-  ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
-  ${data.showComparison ? `<table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
-  ${(() => {
-    const a = firstNumber(c.original_result);
-    const b = firstNumber(c.corrected_result);
-    if (a === null || b === null || a < 0 || b < 0) return "";
-    const max = Math.max(a, b, 0.001);
-    const wa = Math.round((a / max) * 240);
-    const wb = Math.round((b / max) * 240);
-    return `<svg class="chart" viewBox="0 0 320 72" role="img" aria-label="${escapeHtml(c.original_result)} / ${escapeHtml(c.corrected_result)}"><rect x="70" y="8" width="${wa}" height="18" fill="#6f2e2c"></rect><rect x="70" y="40" width="${wb}" height="18" fill="#1c4634"></rect><text x="0" y="22" font-size="12">${escapeHtml(locale === "es" ? "Publicado" : "Published")}</text><text x="0" y="54" font-size="12">${escapeHtml(locale === "es" ? "Corregido" : "Corrected")}</text></svg>`;
-  })()}
-  ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}` : ""}
-  <ul class="index">${data.bullets.slice(0, 3).map((b) => b.replace(/\s*Filed under @[^.]+\./gi, "").replace(/\s*Not the (?:authors of that critique|paper's authors)\./gi, "").replace(/\s*It earns no reputation\./gi, "").replace(/\s*Listed from the publisher's retraction notice;\s*Refuted did not run this analysis\./gi, "").trim()).filter(Boolean).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
-  ${data.showWork ? `<section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2>${data.inputHash ? `<p class="meta">SHA-256 ${escapeHtml(data.inputHash)}</p>` : ""}<pre class="measure"><code>${escapeHtml(data.script)}</code></pre><pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre><p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>` : ""}
-  ${replyBlock}
-  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+        ? (es ? "Sin respuesta de los autores después de 14 días." : "No author response after 14 days.")
+        : (es ? "Aviso a los autores: pendiente." : "Author notification: pending.");
 
-  ${data.recordKind === "retracted"
-    ? `<p><a class="button" href="${escapeHtml(data.noticeUrl || `/p/${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Lee el aviso de retractación" : "Read the retraction notice")}</a></p>`
-    : data.recordKind === "historical"
-      ? `<p><a class="button" href="/challenges">${escapeHtml(locale === "es" ? "Desafíos abiertos" : "Open challenges")}</a></p>`
-      : `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>`}
-  <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
-  ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
-  <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "—"}</span> · ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} · ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
-  <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
-  ${prescreen}${rerun}
+  const review = data.canReview && c.kind !== "author_reply"
+    ? `<details class="cert-details">
+        <summary>${escapeHtml(es ? "Panel de revisor independiente" : "Independent reviewer panel")}</summary>
+        <form method="post" action="/c/${escapeHtml(c.id)}/review" class="form-page" style="margin-top:12px">
+          <p class="meta">${escapeHtml(tr("review_help"))}</p>
+          <label>${escapeHtml(tr("reviewer_notes"))}<textarea name="notes" required></textarea></label>
+          <div class="actions">
+            <button name="decision" value="under_review" class="util-btn" type="submit">${escapeHtml(tr("take_review"))}</button>
+            <button name="decision" value="verified" class="button sm" type="submit">${escapeHtml(es ? "Aprobar hallazgo" : "Approve finding")}</button>
+            <button name="decision" value="disputed" class="util-btn" type="submit">${escapeHtml(tr("dispute"))}</button>
+            <button name="decision" value="rejected" class="util-btn" type="submit">${escapeHtml(tr("reject"))}</button>
+          </div>
+        </form>
+      </details>`
+    : "";
+
+  const whoLine = data.author.is_demo
+    ? escapeHtml(es ? "Aviso oficial de la revista" : "Official journal notice")
+    : `${es ? "Probado por" : "Tested by"} <a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>${c.agent_model || c.agent_name ? ` ${es ? "con" : "with"} <span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}`;
+
+  return `${errorBanner(locale, data.notice)}
+<article class="cert">
+  <header class="cert-head">
+    <div class="cert-badges">
+      <span class="badge finding-${isHistoricalOrRetracted ? (data.recordKind === "retracted" ? "retracted" : "historical") : (failedSandbox ? "nonrepro" : "fragile")}">${escapeHtml(data.verdict)}</span>
+      ${!isHistoricalOrRetracted ? statusEl(locale, c.status) : ""}
+      ${passedSandbox && !isHistoricalOrRetracted ? `<span class="pill">${escapeHtml(levelLabel(locale, c.evidence_level))}</span>` : ""}
+      ${c.points_awarded > 0 ? `<span class="pill">+${c.points_awarded} pts</span>` : ""}
+    </div>
+    <h1 class="cert-title"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></h1>
+    <p class="cert-byline">${whoLine}</p>
+    ${stepperHtml}
+  </header>
+
+  ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
+
+  ${plainText || claimText ? `<section class="cert-card">
+    <p class="cert-eyebrow">${es ? "En palabras simples" : "In plain words"}</p>
+    ${plainText ? `<p class="cert-plain">${escapeHtml(plainText)}</p>` : ""}
+    ${claimText ? `<blockquote class="cert-quote">“${escapeHtml(claimText)}”</blockquote>` : ""}
+  </section>` : ""}
+
+  ${data.showComparison ? `<section class="cert-card">
+    <h2>${escapeHtml(es ? "Antes y después" : "Before and after")}</h2>
+    <div class="cert-pair">
+      <div class="cert-pair-box">
+        <span>${es ? "Lo que decía el estudio" : "What the study said"}</span>
+        <p>${escapeHtml(c.original_result)}</p>
+      </div>
+      <div class="cert-pair-box after">
+        <span>${es ? "Lo que salió al probarlo" : "What the test found"}</span>
+        <p>${escapeHtml(c.corrected_result)}</p>
+      </div>
+    </div>
+    ${barsHtml}
+    ${magLine ? `<p class="meta" style="margin:12px 0 0">${escapeHtml(magLine)}</p>` : ""}
+  </section>` : ""}
+
+  ${techText && techText !== plainText ? `<section class="cert-card">
+    <h2>${es ? "Cómo se hizo la prueba" : "How it was tested"}</h2>
+    <p class="measure" style="margin:0">${escapeHtml(techText)}</p>
+  </section>` : ""}
+
+  ${actionCard}
+
+  ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`, c.status)}
+
+  ${data.links.length ? `<section class="cert-card">
+    <h2>${es ? "Fuentes y datos oficiales" : "Official sources & data"}</h2>
+    <ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul>
+  </section>` : ""}
+
+  ${data.showWork ? `<details class="cert-details">
+    <summary>${es ? "Ver código Python y salida de la computadora independiente" : "View Python code & independent test log"}${data.inputHash ? ` · SHA-256 ${escapeHtml(data.inputHash.slice(0, 12))}…` : ""}</summary>
+    <pre class="cert-code"><code>${escapeHtml(data.script)}</code></pre>
+    <pre class="cert-code">${escapeHtml(data.sandboxLog.slice(0, 1600))}</pre>
+    <p style="margin:12px 0 0"><a class="util-btn" href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(es ? "Descargar el script (.zip)" : "Download the script (.zip)")}</a></p>
+  </details>` : ""}
+
+  <section class="cert-card">
+    <h2>${escapeHtml(tr("author_replies"))}</h2>
+    ${authorNote ? `<p class="meta" style="margin:0">${escapeHtml(authorNote)}</p>` : ""}
+    ${data.replies.map((reply) => `<article class="entry"><p>${escapeHtml(reply.plain_summary)}</p><p class="meta">@${escapeHtml(reply.handle)}</p></article>`).join("")}
+  </section>
+
+  ${data.counters.length ? `<section class="cert-card"><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+
+  <p class="meta" style="margin:0">${es ? "Declaración de conflictos:" : "Conflict of interest:"} ${escapeHtml(c.coi_declaration)}${c.confidence !== null ? ` · ${es ? "Seguridad declarada:" : "Stated confidence:"} <span class="num">${Math.round(c.confidence * 100)}%</span>` : ""}</p>
+
   ${c.status === "verified" && data.zenodo ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>` : ""}
   ${c.status === "verified" ? `<p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
   ${review}
-  <form class="inline-form" method="post" action="/report">
-    <input type="hidden" name="target_type" value="critique">
-    <input type="hidden" name="target_id" value="${escapeHtml(c.id)}">
-    <label>${escapeHtml(tr("report_reason"))}<input name="reason" required maxlength="500"></label>
-    <button class="secondary" type="submit">${escapeHtml(tr("report"))}</button>
-  </form>
+
+  <details class="cert-details">
+    <summary>${es ? "¿Ves un error en esta página? Avisar a un revisor" : "Spot an error on this page? Report to a reviewer"}</summary>
+    <form class="inline-form" method="post" action="/report" style="margin-top:12px">
+      <input type="hidden" name="target_type" value="critique">
+      <input type="hidden" name="target_id" value="${escapeHtml(c.id)}">
+      <label>${escapeHtml(tr("report_reason"))}<input name="reason" required maxlength="500"></label>
+      <button class="util-btn" type="submit">${escapeHtml(tr("report"))}</button>
+    </form>
+  </details>
 </article>`;
 }
 
@@ -920,7 +1046,7 @@ export function profilePage(locale: Locale, data: {
                <strong>#${data.globalRank}</strong>
                <span>${es ? "por puntos verificados" : "by verified points"}</span>
              </div>`
-          : `<p class="rank-eyebrow">${es ? "Alcance por vía negativa" : "Via negativa reach"}</p>`}
+          : `<p class="rank-eyebrow">${es ? "Tu impacto en la ciencia" : "Your impact on science"}</p>`}
         <div class="rank-metrics ${data.globalRank ? "" : "cols-3"}">
           ${data.globalRank ? `<div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos" : "Points"}</span></div>` : ""}
           <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es ? "Hallazgos reproducidos" : "Reproduced findings"}</span></div>
@@ -1082,6 +1208,28 @@ export function profilePage(locale: Locale, data: {
       </div>
       ${headlineParts.length ? `<p class="dossier-headline">${escapeHtml(headlineParts.join(" · "))}</p>` : ""}
       ${medals.length ? `<div class="medal-row">${medals.map((m) => `<div class="medal"><span class="medal-dot" aria-hidden="true">${m.icon}</span><div><strong>${escapeHtml(m.title)}</strong><span>${escapeHtml(m.sub)}</span></div></div>`).join("")}</div>` : ""}
+      ${(() => {
+        const n = data.demonstrated ?? verifiedCount;
+        const tiers = es
+          ? [
+              { min: 0, next: 1, name: "Nivel 1 · Observador", goal: "1 hallazgo para subir a Explorador" },
+              { min: 1, next: 3, name: "Nivel 2 · Explorador", goal: `${Math.max(0, 3 - n)} más para Cazador de grietas` },
+              { min: 3, next: 10, name: "Nivel 3 · Cazador de grietas", goal: `${Math.max(0, 10 - n)} más para Árbitro científico` },
+              { min: 10, next: 10, name: "Nivel 4 · Árbitro científico", goal: "Nivel máximo alcanzado" },
+            ]
+          : [
+              { min: 0, next: 1, name: "Level 1 · Observer", goal: "1 finding to reach Explorer" },
+              { min: 1, next: 3, name: "Level 2 · Explorer", goal: `${Math.max(0, 3 - n)} more for Flaw Hunter` },
+              { min: 3, next: 10, name: "Level 3 · Flaw Hunter", goal: `${Math.max(0, 10 - n)} more for Science Arbiter` },
+              { min: 10, next: 10, name: "Level 4 · Science Arbiter", goal: "Top level reached" },
+            ];
+        const tier = n >= 10 ? tiers[3] : n >= 3 ? tiers[2] : n >= 1 ? tiers[1] : tiers[0];
+        const pct = n >= 10 ? 100 : Math.min(100, Math.max(8, Math.round(((n - tier.min) / Math.max(1, tier.next - tier.min)) * 100)));
+        return `<div class="tier-strip">
+          <div class="tier-top"><strong>${escapeHtml(tier.name)}</strong><span>${escapeHtml(tier.goal)}</span></div>
+          <progress class="field-meter" max="100" value="${pct}"></progress>
+        </div>`;
+      })()}
       ${u.bio ? `<p class="dossier-bio">${escapeHtml(u.bio)}</p>` : ""}
       ${countryPrompt}
       ${shareStrip}

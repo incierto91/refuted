@@ -14,36 +14,37 @@ export function findingClass(input: {
   if (input.independentFailures > 0 && (input.status === "verified" || input.status === "red_team_passed")) return "survived";
   if (input.status === "disputed") return "refuted";
   if (input.status === "rejected") return "nonrepro";
-  if (input.flawType === "replication" && input.status === "verified") return "baseline_replicated";
-  if ((input.flawType === "robustness" || input.flawType === "identification") && input.status === "verified") return "fragile";
-  if ((input.flawType === "data_error" || input.flawType === "arithmetic") && input.status === "verified") return "computational_error";
+  const passed = ["verified", "awaiting_red_team", "red_team_passed", "under_review"].includes(input.status);
+  if (input.flawType === "replication" && passed) return "baseline_replicated";
+  if ((input.flawType === "robustness" || input.flawType === "identification" || input.flawType === "p_hacking" || input.flawType === "fat_tails") && passed) return "fragile";
+  if ((input.flawType === "data_error" || input.flawType === "arithmetic") && passed) return "computational_error";
   return "other";
 }
 
 export function findingLabel(locale: Locale, kind: ReturnType<typeof findingClass>, survived: number): string {
   const en = {
-    computational_error: "Coding Error Reproduced",
-    fragile: "Fragile — Magnitude Shifted",
-    baseline_replicated: "Withstood Replication (For Now)",
+    computational_error: "Coding Error Found",
+    fragile: "Fragile Result",
+    baseline_replicated: "Held Up (For Now)",
     data_unavailable: "Data Unavailable",
-    survived: `Survived ${survived} Red-Team Attacks`,
-    nonrepro: "Non-Reproducible",
+    survived: `Withstood ${survived} Challenges`,
+    nonrepro: "Could Not Reproduce",
     refuted: "Refuted",
-    historical: "Historical record · literature cited",
-    retracted: "Retracted by publisher",
-    other: "Recorded",
+    historical: "Historical record · published literature",
+    retracted: "Retracted by journal",
+    other: "Under Test",
   };
   const es = {
-    computational_error: "Error de código reproducido",
-    fragile: "Frágil — magnitud alterada",
-    baseline_replicated: "Resiste la réplica (por ahora)",
+    computational_error: "Error de código encontrado",
+    fragile: "Resultado frágil",
+    baseline_replicated: "Aguantó la prueba (por ahora)",
     data_unavailable: "Datos no disponibles",
-    survived: `Sobrevivió ${survived} ataques`,
-    nonrepro: "No reproducible",
+    survived: `Aguantó ${survived} retos`,
+    nonrepro: "No se pudo reproducir",
     refuted: "Refutado",
-    historical: "Registro histórico · literatura citada",
+    historical: "Registro histórico · literatura publicada",
     retracted: "Retractado por la revista",
-    other: "Registrado",
+    other: "En prueba",
   };
   return (locale === "es" ? es : en)[kind];
 }

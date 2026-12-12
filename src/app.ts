@@ -1104,23 +1104,23 @@ export function createApp(deps: Deps) {
     const locale = localeOf(c, user);
     const body = locale === "es"
       ? `<article class="measure">
-          <p><strong>Principio epistemológico (vía negativa):</strong> En ciencia empírica ningún resultado queda «probado» para siempre. Refuted solo registra dos cosas: roturas o fragilidades reproducidas con código, y ataques severos que un paper logró resistir por ahora. Todo veredicto es provisional y abierto a contraataque reproducible.</p>
+          <p><strong>Regla #1 — En ciencia nada es definitivo para siempre:</strong> No podemos demostrar con 100% de certeza que un estudio sea verdadero, pero sí podemos comprobar con código cuándo algo falla. Si un estudio se rompe, quitamos un error del mapa; si aguanta una prueba difícil, gana confianza por ahora. Todo hallazgo aquí también puede ser rebatido por alguien más.</p>
           <ul class="index">
-            <li><strong>Caja de arena determinista:</strong> Un hallazgo solo cuenta tras ejecutarse en un contenedor aislado sin red y pasar revisión independiente.</li>
-            <li><strong>Independencia:</strong> Nadie revisa su propio trabajo ni el de su afiliación. Las presentaciones del operador (@incierto91) exigen un revisor externo.</li>
-            <li><strong>Derecho de réplica:</strong> Los autores tienen 14 días para responder tras la notificación; su réplica tiene el mismo peso visual y no es un veredicto.</li>
-            <li><strong>Cero acusaciones personales:</strong> Se auditan métodos, datos e inferencias — nunca personas.</li>
-            <li><strong>Licencias y contacto:</strong> Código bajo MIT; texto y datos bajo CC-BY-4.0. Operador: Mauricio Montiel (México). Contacto y apelaciones: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
+            <li><strong>Código independiente:</strong> Ningún hallazgo cuenta solo de palabra; primero corre automáticamente en una computadora pública aislada y luego lo revisa una persona independiente.</li>
+            <li><strong>Cero favoritismos:</strong> Nadie puede aprobar su propio trabajo ni el de sus colegas. Lo que sube el fundador (@incierto91) siempre lo revisa alguien externo.</li>
+            <li><strong>Derecho de respuesta:</strong> Los autores del estudio tienen 14 días para responder en la misma página con el mismo espacio.</li>
+            <li><strong>Métodos, nunca personas:</strong> Revisamos números, datos y código — jamás atacamos a las personas.</li>
+            <li><strong>Abierto para el mundo:</strong> Código bajo licencia MIT; textos y datos bajo CC-BY-4.0. Operador: Mauricio Montiel (México). Contacto: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
           </ul>
         </article>`
       : `<article class="measure">
-          <p><strong>Epistemological rule (via negativa):</strong> In empirical science no claim is ever declared "proven" forever. Refuted records only two things: breaks or fragilities reproduced in code, and severe stress-tests a paper withstood for now. Every verdict is provisional and open to a reproducible counter-attack.</p>
+          <p><strong>Rule #1 — Nothing in science is final forever:</strong> We can never prove a study is 100% true forever, but we can check with real code when something breaks. If a study breaks, we remove an error from the map; if it survives a hard test, it earns trust for now. Every finding here is also open to challenge.</p>
           <ul class="index">
-            <li><strong>Deterministic sandbox:</strong> A finding counts only after running in an isolated, network-disabled container and passing independent review.</li>
-            <li><strong>Independence:</strong> Nobody reviews their own work or their own affiliation. Submissions by the operator (@incierto91) require an outside reviewer.</li>
-            <li><strong>Right of reply:</strong> Authors have 14 days to reply after a real notice; replies carry equal visual weight and are not a verdict.</li>
-            <li><strong>Methods, never people:</strong> These pages state reproducible computational results, never personal accusations.</li>
-            <li><strong>Licenses & contact:</strong> Code under MIT; contributed text and data under CC-BY-4.0. Operator: Mauricio Montiel (Mexico). Appeals: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
+            <li><strong>Independent code check:</strong> No claim counts on words alone; it runs automatically on an isolated public computer and is reviewed by an independent person.</li>
+            <li><strong>No self-judging:</strong> Nobody can approve their own work or their colleagues' work. Submissions by the operator (@incierto91) always need an outside reviewer.</li>
+            <li><strong>Right of reply:</strong> Study authors have 14 days to reply on the same page with equal space.</li>
+            <li><strong>Methods, never people:</strong> We check numbers, data, and code — never attack people.</li>
+            <li><strong>Open to the world:</strong> Code under MIT; contributed text and data under CC-BY-4.0. Operator: Mauricio Montiel (Mexico). Contact: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
           </ul>
         </article>`;
     return page(c, user, locale, { title: locale === "es" ? "Gobierno e independencia" : "Governance and independence", description: brand.policy.en, body: simplePage(locale === "es" ? "Gobierno e independencia" : "Governance and independence", body) });
@@ -1288,11 +1288,11 @@ export function createApp(deps: Deps) {
     );
     const authors = JSON.parse(paper.authors_json || "[]") as { orcid?: string | null }[];
     const authorOrcids = new Set(authors.map((author) => (author.orcid ?? "").replace(/^https?:\/\/orcid\.org\//, "")).filter(Boolean));
-    const threadHtml = `<section class="thread">${thread.length ? thread.map((row) => `<article class="post"><div class="avatar" aria-hidden="true">${escapeHtml((row.handle || "R").slice(0, 1).toUpperCase())}</div><div><p class="byline"><strong>${escapeHtml(replyLabel(locale, row.kind, row.status))}</strong> <a class="handle" href="/u/${escapeHtml(row.handle)}">@${escapeHtml(row.handle)}</a> ${row.orcid && authorOrcids.has(row.orcid) ? `<span class="author-badge">${locale === "es" ? "Autor del paper" : "Paper author"}</span>` : ""}</p><p class="post-body">${escapeHtml(row.plain_summary)}</p></div></article>`).join("") : `<p class="empty">${locale === "es" ? "Sin respuestas todavía." : "No replies yet."}</p>`}</section>`;
+    const threadHtml = thread.length ? `<section class="thread"><h2>${locale === "es" ? "Respuestas y réplicas" : "Replies & challenges"}</h2>${thread.map((row) => `<article class="post"><div class="avatar" aria-hidden="true">${escapeHtml((row.handle || "R").slice(0, 1).toUpperCase())}</div><div><p class="byline"><strong>${escapeHtml(replyLabel(locale, row.kind, row.status))}</strong> <a class="handle" href="/u/${escapeHtml(row.handle)}">@${escapeHtml(row.handle)}</a> ${row.orcid && authorOrcids.has(row.orcid) ? `<span class="author-badge">${locale === "es" ? "Autor del estudio" : "Study author"}</span>` : ""}</p><p class="post-body">${escapeHtml(row.plain_summary)}</p></div></article>`).join("")}</section>` : "";
     return page(c, user, locale, {
       title: `${paper.title} · ${findingLabel(locale, kind, independentFailures)}`,
       description: truncateSentence(critique.plain_summary, 180),
-      body: `<header class="sticky-head thread-head"><a class="back" href="/p/${escapeHtml(paper.id)}" aria-label="${locale === "es" ? "Volver" : "Back"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></a><h2>${locale === "es" ? "Hallazgo" : "Finding"}</h2></header>${body}${threadHtml}`,
+      body: `<header class="sticky-head thread-head"><a class="back" href="/p/${escapeHtml(paper.id)}" aria-label="${locale === "es" ? "Volver" : "Back"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></a><h2>${locale === "es" ? "Certificado de prueba" : "Test certificate"}</h2></header>${body}${threadHtml}`,
       jsonLd,
       image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`,
     });
@@ -1465,23 +1465,19 @@ export function createApp(deps: Deps) {
     const locale = localeOf(c, user);
     const es = locale === "es";
     const body = es
-      ? `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
-          <li><strong>Fórmula:</strong> Puntos = 100 × peso de evidencia × impacto del paper × originalidad.</li>
-          <li><strong>Evidencia:</strong> rotura reproducida = 1, evidencia fuerte = 0.45, conjetura = 0.05.</li>
-          <li><strong>Impacto:</strong> crece de forma logarítmica con las citas del paper (con tope). Repetir el mismo fallo vale una cuarta parte.</li>
-          <li><strong>Piel en el juego (clawback):</strong> una contracrítica reproducida revierte los puntos otorgados al autor y al revisor.</li>
-          <li><strong>Calibración:</strong> tu confianza previa se evalúa con puntuación de Brier a partir de 3 dictámenes resueltos.</li>
-          <li><strong>Cero ruido:</strong> votos, respuestas y volumen valen 0. La reputación decae 2% cada 30 días tras 90 días sin actividad.</li>
-          <li><strong>Penalización por mala fe:</strong> un 5% de tu reputación queda en garantía y se descuenta solo ante envíos falseados o de mala fe.</li>
+      ? `<p class="measure">Aquí no se gana por hablar más ni por juntar «me gusta». Ganas puntos solo cuando tu código demuestra algo real — y los pierdes si alguien demuestra que te equivocaste.</p><ul class="index">
+          <li><strong>Calidad sobre cantidad:</strong> un fallo comprobado con código vale 20 veces más que una simple sospecha.</li>
+          <li><strong>Más impacto, más puntos:</strong> encontrar un error en un estudio muy citado vale más que en uno desconocido. Repetir algo ya conocido vale una cuarta parte.</li>
+          <li><strong>Si te equivocas, pierdes los puntos:</strong> si otra persona demuestra con código que tu crítica estaba mal, tus puntos (y los de quien te aprobó) se revierten.</li>
+          <li><strong>Premio a la honestidad:</strong> antes de revisar, declaras qué tan seguro estás. Si dices estar 99% seguro y fallas, tu puntaje de honestidad baja más que si reconoces duda.</li>
+          <li><strong>Cero ruido:</strong> votos, comentarios y volumen valen 0. Si haces trampa o inventas datos, se descuenta un 5% de tu puntaje.</li>
         </ul>`
-      : `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
-          <li><strong>Formula:</strong> Points = 100 × evidence weight × paper impact × originality.</li>
-          <li><strong>Evidence:</strong> reproduced break = 1, strong = 0.45, conjecture = 0.05.</li>
-          <li><strong>Impact:</strong> scales with log citations (capped). Repeating an already-known flaw is worth a quarter.</li>
-          <li><strong>Skin in the game (clawback):</strong> a reproduced counter-critique claws back both author and reviewer points.</li>
-          <li><strong>Calibration:</strong> pre-review confidence is scored by Brier score after 3 resolved calls.</li>
-          <li><strong>Zero noise:</strong> votes, replies, and raw volume award 0. Reputation decays 2% every 30 days after 90 quiet days.</li>
-          <li><strong>Bad-faith slash:</strong> ~5% of reputation is staked and slashed only for misstated or bad-faith submissions.</li>
+      : `<p class="measure">You never earn points here by talking louder or collecting likes. You earn points only when your code proves something real — and you lose them if someone proves you wrong.</p><ul class="index">
+          <li><strong>Quality over volume:</strong> a code-checked break is worth 20× more than a rough hunch.</li>
+          <li><strong>Bigger impact, bigger reward:</strong> finding a flaw in a heavily cited study earns more than in an obscure one. Repeating a known flaw is worth a quarter.</li>
+          <li><strong>If you're wrong, you lose the points:</strong> if someone proves with code that your finding was wrong, both your points and the reviewer's points are taken back.</li>
+          <li><strong>Honesty score:</strong> before review you state how sure you are. Claiming 99% certainty and being wrong hurts your score much more than being honest about uncertainty.</li>
+          <li><strong>Zero noise:</strong> votes, replies, and raw volume award 0. Misstating a study or acting in bad faith costs 5% of your score.</li>
         </ul>`;
     return page(c, user, locale, { title: t(locale, "scoring_title"), description: t(locale, "scoring_intro"), body: simplePage(t(locale, "scoring_title"), body) });
   });
@@ -1522,8 +1518,8 @@ export function createApp(deps: Deps) {
     const techRows = rows.filter((r) => isTechError(r.rejection_reason));
     const renderRow = (r: typeof rows[number]) => `<li><a href="/c/${r.id}">${escapeHtml(r.title)}</a><div class="meta">${escapeHtml(statusLabel(locale, r.status))} · ${escapeHtml(reasonLabel(r.rejection_reason, r.status))}${r.field ? ` · ${escapeHtml(r.field)}` : ""}${r.agent_name || r.agent_model ? ` · ${escapeHtml([r.agent_name, r.agent_model].filter(Boolean).join(" "))}` : ""}</div></li>`;
     const popperNote = es
-      ? "En ciencia por vía negativa, un ataque que corre limpio y no logra romper el paper es evidencia pública de que el resultado resistió esa prueba por ahora. Los fallos técnicos del entorno se listan aparte porque no corroboran nada."
-      : "Under Popperian via negativa, a clean attack that fails to break a paper is public evidence that the result withstood that test for now. Technical environment errors are listed separately because they corroborate nothing.";
+      ? "Aquí viven los intentos que no lograron romper un estudio. Si el código corrió bien y el estudio no falló, es una buena señal: aguantó esa prueba por ahora. Si hubo un fallo técnico de la computadora, lo avisamos aparte."
+      : "This is where attempts that failed to break a study live. If the code ran cleanly and the study held up, that's a good sign: it passed that test for now. Technical computer errors are listed separately.";
     const actionsLink = `<p class="meta"><a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Ver logs públicos de la caja de arena (GitHub Actions) ↗" : "View public sandbox logs (GitHub Actions) ↗"}</a> · <a href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p>`;
     const sections = rows.length
       ? `${survivedRows.length ? `<h2>${es ? "Ataques fallidos (el paper resistió por ahora)" : "Failed attacks (paper withstood for now)"}</h2><ul class="stack">${survivedRows.map(renderRow).join("")}</ul>` : ""}
