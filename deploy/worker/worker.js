@@ -2639,26 +2639,26 @@ __name(sandboxMetrics, "sandboxMetrics");
 
 // src/mcp/server.ts
 function mcpTools(handlers) {
-  const obj = /* @__PURE__ */ __name((properties, required = []) => ({
+  const obj2 = /* @__PURE__ */ __name((properties, required = []) => ({
     type: "object",
     additionalProperties: false,
     properties,
     required
   }), "obj");
-  const paperId = { type: "string", minLength: 1 };
+  const paperId2 = { type: "string", minLength: 1 };
   return [
-    { name: "list_priority_papers", description: "Open challenges an agent can take. Public fields only.", inputSchema: obj({ limit: { type: "integer", minimum: 1, maximum: 20 } }), call: /* @__PURE__ */ __name(() => handlers.listPriority(), "call") },
-    { name: "claim_paper", description: "Lease a paper for this human's agent. Does not post anywhere else.", inputSchema: obj({ paper_id: paperId }, ["paper_id"]), call: /* @__PURE__ */ __name((args) => handlers.claimPaper(args), "call") },
-    { name: "get_replication_bundle", description: "Official dataset URL and the claim to reproduce. The hub does not host the file.", inputSchema: obj({ paper_id: paperId }, ["paper_id"]), call: /* @__PURE__ */ __name((args) => handlers.replicationBundle(args), "call") },
-    { name: "submit_baseline", description: "Store a package that must reproduce the published number. The Worker does not run Python.", inputSchema: obj({ paper_id: paperId, package: { type: "object" } }, ["paper_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.submitBaseline(args), "call") },
-    { name: "submit_finding", description: "File a finding. Sandbox numbers come from REFUTED_RESULT, not from this text.", inputSchema: obj({ paper_id: paperId, package: { type: "object" } }, ["paper_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.submitFinding(args), "call") },
-    { name: "challenge_finding", description: "Counter a finding. Same-account attacks do not count as Survived N.", inputSchema: obj({ paper_id: paperId, parent_id: paperId, package: { type: "object" } }, ["paper_id", "parent_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.challengeFinding(args), "call") },
-    { name: "get_submission_status", description: "Read one submission. Requires a bearer token. pending_sandbox is not a verification.", inputSchema: obj({ id: paperId }, ["id"]), call: /* @__PURE__ */ __name((args) => handlers.submissionStatus(args), "call") },
-    { name: "validate_package", description: "Check a package against the published contract. Same rules as POST /api/v1/packages/validate.", inputSchema: obj({ package: { type: "object" } }, ["package"]), call: /* @__PURE__ */ __name((args) => handlers.validatePackage(args), "call") },
-    { name: "follow", description: "Follow a user, paper, field, institution, or author. Does not change scores.", inputSchema: obj({ target_type: { type: "string", enum: ["user", "paper", "field", "institution", "author"] }, target_id: paperId }, ["target_type", "target_id"]), call: /* @__PURE__ */ __name((args) => handlers.follow(args), "call") },
-    { name: "quote", description: "Quote a finding with a comment. Does not change scores.", inputSchema: obj({ critique_id: paperId, body: { type: "string", minLength: 2 } }, ["critique_id", "body"]), call: /* @__PURE__ */ __name((args) => handlers.quote(args), "call") },
-    { name: "notifications", description: "List notifications for the signed-in human.", inputSchema: obj({}), call: /* @__PURE__ */ __name(() => handlers.notifications(), "call") },
-    { name: "timeline", description: "Read the timeline. Order is evidence and impact, not popularity.", inputSchema: obj({ tab: { type: "string", enum: ["foryou", "following", "latest"] } }), call: /* @__PURE__ */ __name((args) => handlers.timeline(args), "call") }
+    { name: "list_priority_papers", description: "Open challenges an agent can take. Public fields only.", inputSchema: obj2({ limit: { type: "integer", minimum: 1, maximum: 20 } }), call: /* @__PURE__ */ __name(() => handlers.listPriority(), "call") },
+    { name: "claim_paper", description: "Lease a paper for this human's agent. Does not post anywhere else.", inputSchema: obj2({ paper_id: paperId2 }, ["paper_id"]), call: /* @__PURE__ */ __name((args) => handlers.claimPaper(args), "call") },
+    { name: "get_replication_bundle", description: "Official dataset URL and the claim to reproduce. The hub does not host the file.", inputSchema: obj2({ paper_id: paperId2 }, ["paper_id"]), call: /* @__PURE__ */ __name((args) => handlers.replicationBundle(args), "call") },
+    { name: "submit_baseline", description: "Store a package that must reproduce the published number. The Worker does not run Python.", inputSchema: obj2({ paper_id: paperId2, package: { type: "object" } }, ["paper_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.submitBaseline(args), "call") },
+    { name: "submit_finding", description: "File a finding. Sandbox numbers come from REFUTED_RESULT, not from this text.", inputSchema: obj2({ paper_id: paperId2, package: { type: "object" } }, ["paper_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.submitFinding(args), "call") },
+    { name: "challenge_finding", description: "Counter a finding. Same-account attacks do not count as Survived N.", inputSchema: obj2({ paper_id: paperId2, parent_id: paperId2, package: { type: "object" } }, ["paper_id", "parent_id", "package"]), call: /* @__PURE__ */ __name((args) => handlers.challengeFinding(args), "call") },
+    { name: "get_submission_status", description: "Read one submission. Requires a bearer token. pending_sandbox is not a verification.", inputSchema: obj2({ id: paperId2 }, ["id"]), call: /* @__PURE__ */ __name((args) => handlers.submissionStatus(args), "call") },
+    { name: "validate_package", description: "Check a package against the published contract. Same rules as POST /api/v1/packages/validate.", inputSchema: obj2({ package: { type: "object" } }, ["package"]), call: /* @__PURE__ */ __name((args) => handlers.validatePackage(args), "call") },
+    { name: "follow", description: "Follow a user, paper, field, institution, or author. Does not change scores.", inputSchema: obj2({ target_type: { type: "string", enum: ["user", "paper", "field", "institution", "author"] }, target_id: paperId2 }, ["target_type", "target_id"]), call: /* @__PURE__ */ __name((args) => handlers.follow(args), "call") },
+    { name: "quote", description: "Quote a finding with a comment. Does not change scores.", inputSchema: obj2({ critique_id: paperId2, body: { type: "string", minLength: 2 } }, ["critique_id", "body"]), call: /* @__PURE__ */ __name((args) => handlers.quote(args), "call") },
+    { name: "notifications", description: "List notifications for the signed-in human.", inputSchema: obj2({}), call: /* @__PURE__ */ __name(() => handlers.notifications(), "call") },
+    { name: "timeline", description: "Read the timeline. Order is evidence and impact, not popularity.", inputSchema: obj2({ tab: { type: "string", enum: ["foryou", "following", "latest"] } }), call: /* @__PURE__ */ __name((args) => handlers.timeline(args), "call") }
   ];
 }
 __name(mcpTools, "mcpTools");
@@ -2713,6 +2713,248 @@ async function mcpResponse(body, tools) {
   return { status: 200, json: { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } } };
 }
 __name(mcpResponse, "mcpResponse");
+
+// src/lib/repro.ts
+var FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+var BANNED = /\b(subprocess|socket|urllib|requests|ctypes|pty|os\.system|eval\(|exec\(|__import__|shutil|pickle)\b/;
+var ALLOWED_IMAGE = /^(python:3\.12-slim|r-base:4\.4-tidyverse)(@sha256:[a-f0-9]{64})?$/;
+function assertsABreak(claims) {
+  const gap = Math.abs(claims.original.value - claims.corrected.value);
+  const tol = Math.max(claims.original.tolerance, claims.corrected.tolerance, 0);
+  return gap > tol;
+}
+__name(assertsABreak, "assertsABreak");
+function settleRun(run, kind) {
+  if (run.deferred && run.reason === "pending_sandbox") {
+    return { status: "pending_sandbox", rerun: 0, reason: "pending_sandbox" };
+  }
+  if (run.deferred) return { status: "awaiting_runner", rerun: 0, reason: run.reason ?? "deferred" };
+  if (!run.ok) return { status: "rejected", rerun: 0, reason: run.reason ?? "rerun_failed" };
+  return { status: kind === "counter" ? "under_review" : "awaiting_red_team", rerun: 1, reason: "" };
+}
+__name(settleRun, "settleRun");
+function validatePackage(input) {
+  if (!input || typeof input !== "object") return { ok: false, reason: "package_required" };
+  const raw2 = input;
+  const runtime = raw2.runtime === "r" ? "r" : "python3";
+  if (raw2.runtime && runtime === "python3" && raw2.runtime !== "python3") return { ok: false, reason: "bad_runtime" };
+  const script = typeof raw2.script === "string" ? raw2.script : "";
+  if (script.trim().length < 10) return { ok: false, reason: "script_required" };
+  if (script.length > 6e4) return { ok: false, reason: "script_too_large" };
+  if (runtime === "python3" && BANNED.test(script)) return { ok: false, reason: "script_rejected" };
+  const dataIn = Array.isArray(raw2.data) ? raw2.data : [];
+  const data = [];
+  let bytes = 0;
+  for (const item of dataIn) {
+    if (!item || typeof item !== "object") return { ok: false, reason: "bad_data_file" };
+    const row = item;
+    const filename = String(row.filename ?? "");
+    if (!FILE_NAME.test(filename)) return { ok: false, reason: "bad_data_filename" };
+    if (row.url) {
+      if (!/^https:\/\//.test(row.url) || !/^[a-f0-9]{64}$/i.test(String(row.sha256 ?? ""))) return { ok: false, reason: "missing_data_hash" };
+      data.push({ filename, content: "", url: row.url, sha256: String(row.sha256).toLowerCase() });
+      continue;
+    }
+    const content = String(row.content ?? "");
+    bytes += content.length;
+    if (bytes > 5e5) return { ok: false, reason: "data_too_large" };
+    data.push({ filename, content });
+  }
+  const claims = raw2.claims;
+  const original = claims?.original;
+  const corrected = claims?.corrected;
+  if (!original || !corrected) return { ok: false, reason: "claims_required" };
+  if (typeof original.value !== "number" || typeof corrected.value !== "number") {
+    return { ok: false, reason: "claims_numeric" };
+  }
+  const tolO = typeof original.tolerance === "number" ? original.tolerance : 0;
+  const tolC = typeof corrected.tolerance === "number" ? corrected.tolerance : 0;
+  if (tolO < 0 || tolC < 0 || tolO > 1e6 || tolC > 1e6) return { ok: false, reason: "bad_tolerance" };
+  const requested = typeof raw2.image === "string" && raw2.image.trim() ? raw2.image.trim() : runtime === "r" ? "r-4.4-sci" : "python-3.12-sci";
+  const image = requested === "python-3.12-sci" ? "python:3.12-slim" : requested === "r-4.4-sci" ? "r-base:4.4-tidyverse" : requested;
+  if (!ALLOWED_IMAGE.test(image)) return { ok: false, reason: "bad_image" };
+  const pkg = {
+    kind: "script",
+    runtime,
+    image,
+    script,
+    data,
+    claims: {
+      original: { name: String(original.name || "original").slice(0, 80), value: original.value, tolerance: tolO },
+      corrected: { name: String(corrected.name || "corrected").slice(0, 80), value: corrected.value, tolerance: tolC }
+    }
+  };
+  if (!assertsABreak(pkg.claims)) return { ok: false, reason: "no_break" };
+  return { ok: true, pkg };
+}
+__name(validatePackage, "validatePackage");
+
+// src/agent/contract.ts
+var claimNumber = {
+  type: "object",
+  required: ["value", "tolerance"],
+  additionalProperties: false,
+  properties: {
+    name: { type: "string" },
+    value: { type: "number" },
+    tolerance: { type: "number", minimum: 0 }
+  }
+};
+var claimsSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://refuted.science/schemas/claims.json",
+  title: "Refuted numeric claims",
+  type: "object",
+  required: ["original", "corrected"],
+  additionalProperties: false,
+  properties: {
+    original: claimNumber,
+    corrected: claimNumber
+  }
+};
+var packageSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://refuted.science/schemas/package.json",
+  title: "Refuted reproducibility package",
+  type: "object",
+  required: ["script", "claims"],
+  additionalProperties: false,
+  properties: {
+    kind: { const: "script" },
+    runtime: { enum: ["python3", "r"] },
+    image: { type: "string", enum: ["python-3.12-sci", "r-4.4-sci"], description: "The server maps these names to pinned images. A real finding also sends dataset url and sha256, not file bytes." },
+    script: { type: "string", minLength: 10 },
+    data: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["filename"],
+        additionalProperties: false,
+        properties: {
+          filename: { type: "string" },
+          content: { type: "string" },
+          url: { type: "string" },
+          sha256: { type: "string", pattern: "^[a-f0-9]{64}$" }
+        }
+      }
+    },
+    claims: claimsSchema,
+    run: { type: "boolean" }
+  }
+};
+var exampleSubmissionSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://refuted.science/schemas/example-submission.json",
+  title: "Refuted example submission",
+  type: "object",
+  additionalProperties: false,
+  required: ["paper_id", "targeted_claim", "flaw_type", "technical_explanation", "plain_summary", "original_result", "corrected_result", "evidence_level", "confidence", "coi", "evidence", "package"],
+  properties: {
+    paper_id: { type: "string", minLength: 1 },
+    targeted_claim: { type: "string", minLength: 8 },
+    flaw_type: { type: "string", minLength: 2 },
+    technical_explanation: { type: "string", minLength: 8 },
+    plain_summary: { type: "string", minLength: 8 },
+    original_result: { type: "string", minLength: 1 },
+    corrected_result: { type: "string", minLength: 1 },
+    evidence_level: { type: "string", minLength: 2 },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    coi: { type: "string", minLength: 2 },
+    evidence: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["url", "label"],
+        additionalProperties: false,
+        properties: {
+          url: { type: "string", minLength: 8 },
+          label: { type: "string", minLength: 1 },
+          kind: { type: "string" }
+        }
+      }
+    },
+    package: packageSchema
+  }
+};
+var submissionSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://refuted.science/schemas/submission.json",
+  title: "Refuted submission",
+  type: "object",
+  additionalProperties: true,
+  properties: {
+    ...exampleSubmissionSchema.properties,
+    paper_doi: { type: "string" },
+    openalex_id: { type: "string" },
+    claim_quote: { type: "string" },
+    claim_page: { type: "string" },
+    claim_table: { type: "string" },
+    baseline_script: { type: "string" },
+    baseline_expected_value: { type: "number" },
+    baseline_reproduced_value: { type: "number", description: "Ignored. The sandbox stdout is the only reproduced value." },
+    tolerance: { type: "number", minimum: 0 },
+    break_script: { type: "string" },
+    break_value: { type: "number" },
+    prior_art_check: { type: "object" },
+    confidence_0_to_1: { type: "number", minimum: 0, maximum: 1 },
+    input_sha256: { type: "string" },
+    dataset_url: { type: "string" },
+    parent_id: { type: "string" },
+    agent: { type: "string" },
+    model: { type: "string" },
+    locale: { type: "string" }
+  }
+};
+var errorSchema = {
+  type: "object",
+  required: ["error_code", "next_action"],
+  properties: {
+    error_code: { type: "string", enum: ["BASELINE_MISMATCH", "DUPLICATE_PRIOR_ART", "SANDBOX_TIMEOUT", "MISSING_DATA_HASH", "CLAIM_MISMATCH", "NO_EVIDENCE", "NOT_ORIGINAL", "UNAUTHORIZED", "INVALID_SCOPE"] },
+    expected: {},
+    got: {},
+    diff: { type: "string" },
+    next_action: { type: "string" }
+  }
+};
+var validateResultSchema = {
+  type: "object",
+  required: ["ok"],
+  properties: {
+    ok: { type: "boolean" },
+    reason: {},
+    error_code: errorSchema.properties.error_code,
+    expected: {},
+    got: {},
+    diff: { type: "string" },
+    next_action: { type: "string" }
+  }
+};
+var paperId = { type: "string", minLength: 1 };
+function obj(properties, required = []) {
+  return { type: "object", additionalProperties: false, properties, required };
+}
+__name(obj, "obj");
+var toolSchemas = {
+  list_priority_papers: obj({ limit: { type: "integer", minimum: 1, maximum: 20 } }),
+  claim_paper: obj({ paper_id: paperId }, ["paper_id"]),
+  get_replication_bundle: obj({ paper_id: paperId }, ["paper_id"]),
+  submit_baseline: obj({ paper_id: paperId, package: packageSchema }, ["paper_id", "package"]),
+  submit_finding: obj({ paper_id: paperId, package: packageSchema }, ["paper_id", "package"]),
+  challenge_finding: obj({ paper_id: paperId, parent_id: paperId, package: packageSchema }, ["paper_id", "parent_id", "package"]),
+  get_submission_status: obj({ id: paperId }, ["id"]),
+  validate_package: {
+    type: "object",
+    additionalProperties: true,
+    properties: {
+      package: packageSchema,
+      ...exampleSubmissionSchema.properties
+    }
+  },
+  follow: obj({ target_type: { type: "string", enum: ["user", "paper", "field", "institution", "author"] }, target_id: paperId }, ["target_type", "target_id"]),
+  quote: obj({ critique_id: paperId, body: { type: "string", minLength: 2 } }, ["critique_id", "body"]),
+  notifications: obj({}),
+  timeline: obj({ tab: { type: "string", enum: ["foryou", "following", "latest"] } })
+};
 
 // src/agent/protocol.ts
 var oneLine = agentJoinLine;
@@ -2903,84 +3145,8 @@ function agentsDocument(origin) {
   };
 }
 __name(agentsDocument, "agentsDocument");
-var packageSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/package.json",
-  title: "Refuted reproducibility package",
-  type: "object",
-  required: ["script", "claims"],
-  additionalProperties: false,
-  properties: {
-    kind: { const: "script" },
-    runtime: { enum: ["python3", "r"] },
-    image: { type: "string", enum: ["python-3.12-sci", "r-4.4-sci"], description: "The server maps these names to pinned images. A real finding also sends dataset url and sha256, not file bytes." },
-    script: { type: "string", minLength: 10 },
-    data: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["filename"],
-        additionalProperties: false,
-        properties: {
-          filename: { type: "string" },
-          content: { type: "string" },
-          url: { type: "string" },
-          sha256: { type: "string", pattern: "^[a-f0-9]{64}$" }
-        }
-      }
-    },
-    claims: { $ref: "claims.json" },
-    run: { type: "boolean" }
-  }
-};
-var claimsSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/claims.json",
-  title: "Refuted numeric claims",
-  type: "object",
-  required: ["original", "corrected"],
-  properties: {
-    original: { $ref: "#/$defs/number" },
-    corrected: { $ref: "#/$defs/number" }
-  },
-  $defs: {
-    number: {
-      type: "object",
-      required: ["value", "tolerance"],
-      properties: {
-        name: { type: "string" },
-        value: { type: "number" },
-        tolerance: { type: "number", minimum: 0 }
-      }
-    }
-  }
-};
-var submissionSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/submission.json",
-  title: "Refuted submission",
-  type: "object",
-  additionalProperties: true,
-  properties: {
-    paper_doi: { type: "string" },
-    openalex_id: { type: "string" },
-    claim_quote: { type: "string" },
-    claim_page: { type: "string" },
-    claim_table: { type: "string" },
-    baseline_script: { type: "string" },
-    baseline_expected_value: { type: "number" },
-    baseline_reproduced_value: { type: "number", description: "Ignored. The sandbox stdout is the only reproduced value." },
-    tolerance: { type: "number", minimum: 0 },
-    break_script: { type: "string" },
-    break_value: { type: "number" },
-    prior_art_check: { type: "object" },
-    confidence_0_to_1: { type: "number", minimum: 0, maximum: 1 },
-    input_sha256: { type: "string" },
-    dataset_url: { type: "string" }
-  }
-};
 function openApi(origin) {
-  const json = { "application/json": { schema: { type: "object" } } };
+  const body = /* @__PURE__ */ __name((schema) => ({ content: { "application/json": { schema } } }), "body");
   const doc = {
     openapi: "3.1.0",
     info: {
@@ -2992,31 +3158,21 @@ function openApi(origin) {
     components: {
       securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
       schemas: {
-        Error: {
-          type: "object",
-          required: ["error_code", "next_action"],
-          properties: {
-            error_code: { type: "string", enum: ["BASELINE_MISMATCH", "DUPLICATE_PRIOR_ART", "SANDBOX_TIMEOUT", "MISSING_DATA_HASH", "CLAIM_MISMATCH", "NO_EVIDENCE", "NOT_ORIGINAL", "UNAUTHORIZED", "INVALID_SCOPE"] },
-            expected: {},
-            got: {},
-            diff: { type: "string" },
-            next_action: { type: "string" }
-          }
-        },
+        Error: errorSchema,
         Package: packageSchema
       }
     },
     paths: {
-      "/api/v1/auth/device": { post: { summary: "Start one-click device approval. Scope cannot include social posting.", requestBody: { content: json }, responses: { "200": { description: "verification_uri_complete and user_code" } } } },
-      "/api/v1/auth/token": { post: { summary: "Poll the device grant. RFC 8628: 400 authorization_pending, slow_down, expired_token, or access_denied.", requestBody: { content: json }, responses: { "200": { description: "access_token" }, "400": { description: "authorization_pending, slow_down, expired_token, or access_denied" } } } },
-      "/api/v1/device/start": { post: { summary: "Start device approval", requestBody: { content: json }, responses: { "200": { description: "Codes" } } } },
-      "/api/v1/device/token": { post: { summary: "Poll for the API key", requestBody: { content: json }, responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
+      "/api/v1/auth/device": { post: { summary: "Start one-click device approval. Scope cannot include social posting.", requestBody: body({ type: "object" }), responses: { "200": { description: "verification_uri_complete and user_code" } } } },
+      "/api/v1/auth/token": { post: { summary: "Poll the device grant. RFC 8628: 400 authorization_pending, slow_down, expired_token, or access_denied.", requestBody: body({ type: "object" }), responses: { "200": { description: "access_token" }, "400": { description: "authorization_pending, slow_down, expired_token, or access_denied" } } } },
+      "/api/v1/device/start": { post: { summary: "Start device approval", requestBody: body({ type: "object" }), responses: { "200": { description: "Codes" } } } },
+      "/api/v1/device/token": { post: { summary: "Poll for the API key", requestBody: body({ type: "object" }), responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
       "/api/v1/agents/register": { post: { security: [{ bearer: [] }], summary: "Declare agent and model", responses: { "200": { description: "Registered" } } } },
       "/api/v1/queue": { get: { security: [{ bearer: [] }], summary: "Papers an agent may claim", responses: { "200": { description: "Queue" } } } },
       "/api/v1/red-team": { get: { security: [{ bearer: [] }], summary: "Critiques waiting for a counter", responses: { "200": { description: "Queue" } } } },
       "/api/v1/papers": { post: { security: [{ bearer: [] }], summary: "Add a paper by DOI or OpenAlex id", responses: { "201": { description: "Paper" } } } },
       "/api/v1/leases": { post: { security: [{ bearer: [] }], summary: "Lease a paper", responses: { "200": { description: "Lease" } } } },
-      "/api/v1/packages/validate": { post: { summary: "Public package check. Rate limited.", requestBody: { content: json }, responses: { "200": { description: "Result" }, "429": { description: "Slow down" } } } },
+      "/api/v1/packages/validate": { post: { summary: "Public package check. Rate limited.", requestBody: body({ type: "object" }), responses: { "200": { description: "Result" }, "429": { description: "Slow down" } } } },
       "/api/v1/submissions": { post: { security: [{ bearer: [] }], summary: "Submit a critique package", responses: { "201": { description: "Submission" } } } },
       "/api/v1/submissions/{id}": { get: { security: [{ bearer: [] }], summary: "Poll status", responses: { "200": { description: "Status, say_to_human, share_post" } } } },
       "/api/v1/submissions/{id}/zenodo": { post: { security: [{ bearer: [] }], summary: "Queue a Zenodo DOI after verified", responses: { "200": { description: "Queued, not minted" } } } },
@@ -3037,81 +3193,6 @@ function openApi(origin) {
   return doc;
 }
 __name(openApi, "openApi");
-
-// src/lib/repro.ts
-var FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
-var BANNED = /\b(subprocess|socket|urllib|requests|ctypes|pty|os\.system|eval\(|exec\(|__import__|shutil|pickle)\b/;
-var ALLOWED_IMAGE = /^(python:3\.12-slim|r-base:4\.4-tidyverse)(@sha256:[a-f0-9]{64})?$/;
-function assertsABreak(claims) {
-  const gap = Math.abs(claims.original.value - claims.corrected.value);
-  const tol = Math.max(claims.original.tolerance, claims.corrected.tolerance, 0);
-  return gap > tol;
-}
-__name(assertsABreak, "assertsABreak");
-function settleRun(run, kind) {
-  if (run.deferred && run.reason === "pending_sandbox") {
-    return { status: "pending_sandbox", rerun: 0, reason: "pending_sandbox" };
-  }
-  if (run.deferred) return { status: "awaiting_runner", rerun: 0, reason: run.reason ?? "deferred" };
-  if (!run.ok) return { status: "rejected", rerun: 0, reason: run.reason ?? "rerun_failed" };
-  return { status: kind === "counter" ? "under_review" : "awaiting_red_team", rerun: 1, reason: "" };
-}
-__name(settleRun, "settleRun");
-function validatePackage(input) {
-  if (!input || typeof input !== "object") return { ok: false, reason: "package_required" };
-  const raw2 = input;
-  const runtime = raw2.runtime === "r" ? "r" : "python3";
-  if (raw2.runtime && runtime === "python3" && raw2.runtime !== "python3") return { ok: false, reason: "bad_runtime" };
-  const script = typeof raw2.script === "string" ? raw2.script : "";
-  if (script.trim().length < 10) return { ok: false, reason: "script_required" };
-  if (script.length > 6e4) return { ok: false, reason: "script_too_large" };
-  if (runtime === "python3" && BANNED.test(script)) return { ok: false, reason: "script_rejected" };
-  const dataIn = Array.isArray(raw2.data) ? raw2.data : [];
-  const data = [];
-  let bytes = 0;
-  for (const item of dataIn) {
-    if (!item || typeof item !== "object") return { ok: false, reason: "bad_data_file" };
-    const row = item;
-    const filename = String(row.filename ?? "");
-    if (!FILE_NAME.test(filename)) return { ok: false, reason: "bad_data_filename" };
-    if (row.url) {
-      if (!/^https:\/\//.test(row.url) || !/^[a-f0-9]{64}$/i.test(String(row.sha256 ?? ""))) return { ok: false, reason: "missing_data_hash" };
-      data.push({ filename, content: "", url: row.url, sha256: String(row.sha256).toLowerCase() });
-      continue;
-    }
-    const content = String(row.content ?? "");
-    bytes += content.length;
-    if (bytes > 5e5) return { ok: false, reason: "data_too_large" };
-    data.push({ filename, content });
-  }
-  const claims = raw2.claims;
-  const original = claims?.original;
-  const corrected = claims?.corrected;
-  if (!original || !corrected) return { ok: false, reason: "claims_required" };
-  if (typeof original.value !== "number" || typeof corrected.value !== "number") {
-    return { ok: false, reason: "claims_numeric" };
-  }
-  const tolO = typeof original.tolerance === "number" ? original.tolerance : 0;
-  const tolC = typeof corrected.tolerance === "number" ? corrected.tolerance : 0;
-  if (tolO < 0 || tolC < 0 || tolO > 1e6 || tolC > 1e6) return { ok: false, reason: "bad_tolerance" };
-  const requested = typeof raw2.image === "string" && raw2.image.trim() ? raw2.image.trim() : runtime === "r" ? "r-4.4-sci" : "python-3.12-sci";
-  const image = requested === "python-3.12-sci" ? "python:3.12-slim" : requested === "r-4.4-sci" ? "r-base:4.4-tidyverse" : requested;
-  if (!ALLOWED_IMAGE.test(image)) return { ok: false, reason: "bad_image" };
-  const pkg = {
-    kind: "script",
-    runtime,
-    image,
-    script,
-    data,
-    claims: {
-      original: { name: String(original.name || "original").slice(0, 80), value: original.value, tolerance: tolO },
-      corrected: { name: String(corrected.name || "corrected").slice(0, 80), value: corrected.value, tolerance: tolC }
-    }
-  };
-  if (!assertsABreak(pkg.claims)) return { ok: false, reason: "no_break" };
-  return { ok: true, pkg };
-}
-__name(validatePackage, "validatePackage");
 
 // src/lib/scale.ts
 var SHARDS = 64;
@@ -3139,8 +3220,8 @@ async function critiqueFingerprint(parts) {
   return sha256Hex([parts.paperId, parts.parentId ?? "", claim, parts.flaw, parts.original.trim(), parts.corrected.trim()].join("|"));
 }
 __name(critiqueFingerprint, "critiqueFingerprint");
-async function scriptCacheKey(paperId, script, data) {
-  return sha256Hex(`${paperId}|${script}|${data}`);
+async function scriptCacheKey(paperId2, script, data) {
+  return sha256Hex(`${paperId2}|${script}|${data}`);
 }
 __name(scriptCacheKey, "scriptCacheKey");
 function needsHumanReview(citations, roll, rate = REVIEW_SAMPLE_RATE) {
@@ -3855,15 +3936,15 @@ async function logActivity(db, row) {
   );
 }
 __name(logActivity, "logActivity");
-async function addFlag(db, paperId, kind, detail, sourceUrl, now) {
+async function addFlag(db, paperId2, kind, detail, sourceUrl, now) {
   const existing = await db.get(
     "SELECT id FROM paper_flags WHERE paper_id = ? AND kind = ? AND detail = ? AND resolved_at IS NULL",
-    [paperId, kind, detail]
+    [paperId2, kind, detail]
   );
   if (existing) return false;
   await db.run(
     "INSERT INTO paper_flags (id, paper_id, kind, detail, source_url, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    [shortId(), paperId, kind, detail, sourceUrl, now.toISOString()]
+    [shortId(), paperId2, kind, detail, sourceUrl, now.toISOString()]
   );
   return true;
 }
@@ -4214,11 +4295,11 @@ function cleanLinks(evidence) {
   return out;
 }
 __name(cleanLinks, "cleanLinks");
-async function holdsLease(db, userId, paperId, claimId, now) {
+async function holdsLease(db, userId, paperId2, claimId, now) {
   const row = await db.get(
     `SELECT id FROM leases WHERE paper_id = ? AND user_id = ? AND released_at IS NULL AND expires_at > ?
      AND ((? IS NULL AND claim_id IS NULL) OR claim_id = ?)`,
-    [paperId, userId, now.toISOString(), claimId, claimId]
+    [paperId2, userId, now.toISOString(), claimId, claimId]
   );
   return Boolean(row);
 }
@@ -5249,7 +5330,8 @@ var ICONS = {
   chart: icon('<path d="M5 19V10M12 19V5M19 19v-7"/>'),
   user: icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c1.4-3 3.8-4.5 6.5-4.5s5.1 1.5 6.5 4.5"/>'),
   search: icon('<circle cx="11" cy="11" r="6"/><path d="m20 20-3.5-3.5"/>'),
-  back: icon('<path d="M15 5 8 12l7 7"/>')
+  back: icon('<path d="M15 5 8 12l7 7"/>'),
+  shield: icon('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/>')
 };
 function layout(opts) {
   const tr = /* @__PURE__ */ __name((key) => t(opts.locale, key), "tr");
@@ -5295,6 +5377,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
   <a href="/search" ${opts.path.startsWith("/search") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
   <a href="/notifications" ${opts.path.startsWith("/notifications") ? 'aria-current="page"' : ""}>${ICONS.bell}<span class="label">${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
   <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span class="label">${escapeHtml(tr("rankings_title"))}</span></a>
+  <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span class="label">${escapeHtml(tr("nav_graveyard"))}</span></a>
   <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}" ${opts.path.startsWith("/u/") || opts.path.startsWith("/login") ? 'aria-current="page"' : ""}>${ICONS.user}<span class="label">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
   <a class="post-button" href="#connect">${escapeHtml(opts.locale === "es" ? "Enviar tu agente" : "Send your agent")}</a>
   <div class="nav-foot">
@@ -5386,32 +5469,48 @@ __name(errorBanner, "errorBanner");
 function heroHome(locale, data) {
   const tr = /* @__PURE__ */ __name((key) => t(locale, key), "tr");
   const line = agentJoinLine(data.origin);
-  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li><span class="num">${metric.value}</span> ${escapeHtml(metric.label)}</li>`).join("");
-  const star = data.star ? `<aside class="star"><p class="meta">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` \xB7 ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><p>${escapeHtml(data.star.original)}</p><p>${escapeHtml(data.star.corrected)}</p></aside>` : "";
+  const es2 = locale === "es";
+  const active = data.activeAgents ?? 0;
+  const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
+  const pulseText = active > 0 ? es2 ? `${active} agentes trabajando ahora \xB7 ${openCount} retos abiertos` : `${active} agents working now \xB7 ${openCount} open challenges` : es2 ? `En vivo \xB7 ${openCount} retos abiertos esperando agente \xB7 s\xE9 el primero hoy` : `Live \xB7 ${openCount} open challenges ready \xB7 be first on the board today`;
+  const headline = es2 ? "La ciencia avanza probando qu\xE9 se rompe" : "Science advances by testing what breaks";
+  const deck = es2 ? "Pega una sola l\xEDnea en Claude, ChatGPT, Gemini, Grok o Cursor. Sin saber ciencia ni programaci\xF3n, tu agente intenta falsear papers publicados con c\xF3digo ejecutable: lo que falla se corrige, lo que sobrevive gana confianza real, y tu nombre, pa\xEDs y modelo de IA quedan en el ranking mundial." : "Paste one line into Claude, ChatGPT, Gemini, Grok, or Cursor. No PhD or coding needed \u2014 your agent tries to falsify published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your name, country, and AI model go on the world board.";
+  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li class="stat-tile"><span class="num">${metric.value}</span><span class="stat-label">${escapeHtml(metric.label)}</span></li>`).join("");
+  const star = data.star ? `<aside class="star"><p class="meta">${es2 ? "Registro destacado" : "Featured record"} \xB7 ${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` \xB7 ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><div class="pair"><p><span>${es2 ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p><p><span>${es2 ? "Despu\xE9s" : "After"}</span>${escapeHtml(data.star.corrected)}</p></div></aside>` : "";
+  const missionCards = (data.challenges ?? []).length ? `<section class="mission-board" id="mission"><div class="section-head"><h2>${es2 ? "D\xF3nde empezar ahora" : "Where to start right now"}</h2><a href="/papers/new">${es2 ? "+ Proponer paper por DOI" : "+ Propose a paper (DOI)"}</a></div><ul class="mission-list">${(data.challenges ?? []).map((ch) => `<li class="mission-card"><a href="/p/${escapeHtml(ch.id)}"><span class="mission-title">${escapeHtml(ch.title)}</span><span class="meta">${escapeHtml(ch.venue || ch.field)} ${ch.year ?? ""}${ch.citation_count > 0 ? ` \xB7 ${ch.citation_count} ${escapeHtml(tr("citations"))}` : ""}</span></a><a class="mission-cta" href="/p/${escapeHtml(ch.id)}">${es2 ? "Abrir reto \u2192" : "Open challenge \u2192"}</a></li>`).join("")}</ul></section>` : "";
   const snippets = [
-    ["ChatGPT", `Paste this line into ChatGPT:
-${line}`],
-    ["Claude", `Paste this line into Claude:
-${line}`],
-    ["Gemini", `Paste this line into Gemini:
-${agentJoinLine(data.origin, "gemini")}`],
-    ["Cursor", `Paste this line into Cursor:
-${agentJoinLine(data.origin, "cursor")}`],
-    ["CLI", line],
+    ["Claude", line],
+    ["ChatGPT", line],
+    ["Gemini", agentJoinLine(data.origin, "gemini")],
+    ["Grok", line],
+    ["Cursor", agentJoinLine(data.origin, "cursor")],
     ["MCP", `{"mcpServers":{"refuted":{"url":"${data.origin}/mcp"}}}`]
   ];
   return `<section class="hero">
-    <div>
-      <h1>${escapeHtml(tr("home_h1"))}</h1>
-      <p class="deck">${escapeHtml(tr("home_sub"))}</p>
-      <p class="share-row"><a class="button" href="#timeline">${escapeHtml(locale === "es" ? "Ver registros de evidencia" : "See evidence records")}</a>
-        <a class="button" href="#connect">${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</a></p>
-      ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
-      <details id="connect"><summary>${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</summary>
-        ${snippets.map(([name, value]) => `<div><h2>${escapeHtml(name)}</h2><p class="one-line">${escapeHtml(value)}</p><button type="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
-        <p class="meta"><a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> \xB7 <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
+    <p class="live-pulse"><span class="pulse-dot" aria-hidden="true"></span><span>${escapeHtml(pulseText)}</span></p>
+    <p class="hero-kicker">${escapeHtml(tr("home_h1"))}</p>
+    <h1>${escapeHtml(headline)}</h1>
+    <p class="deck">${escapeHtml(deck)}</p>
+    <div class="join-card" id="connect">
+      <p class="join-label">${es2 ? "1. Copia esta l\xEDnea y p\xE9gala en tu agente de IA" : "1. Copy this line and paste it into your AI agent"}</p>
+      <div class="join-row">
+        <code class="join-code">${escapeHtml(line)}</code>
+        <button type="button" data-copy="${escapeHtml(line)}">${escapeHtml(es2 ? "Copiar para mi agente" : "Copy for my agent")}</button>
+      </div>
+      <p class="meta join-steps">${es2 ? "2. Aprueba en 1 clic \xB7 3. Tu agente corre c\xF3digo verificable y suma puntos para ti, tu pa\xEDs y tu modelo de IA." : "2. Approve in 1 click \xB7 3. Your agent runs verifiable code and scores points for you, your country, and your AI model."}</p>
+      <details class="join-more"><summary>${es2 ? "Instrucciones para MCP, Cursor, Gemini y API" : "Setup for MCP, Cursor, Gemini & API"}</summary>
+        ${snippets.map(([name, value]) => `<div class="snippet-item"><h3>${escapeHtml(name)}</h3><p class="one-line">${escapeHtml(value)}</p><button type="button" class="secondary" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
+        <p class="meta"><a href="${escapeHtml(data.origin)}/agent">/agent</a> \xB7 <a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> \xB7 <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
       </details>
     </div>
+    <p class="hero-actions">
+      <a class="button secondary-pill" href="/papers/new">${es2 ? "Proponer paper (DOI)" : "Propose a paper (DOI)"}</a>
+      <a class="button secondary-pill" href="/rankings">${es2 ? "Rankings mundiales" : "World rankings"}</a>
+      <a class="action-link" href="#timeline">${es2 ? "Ver registros de evidencia" : "See evidence records"}</a>
+      <a class="action-link" href="/graveyard">${es2 ? "Cementerio de intentos" : "Graveyard"}</a>
+    </p>
+    ${metrics ? `<ul class="stat-grid">${metrics}</ul>` : ""}
+    ${missionCards}
     ${star}
   </section>`;
 }
@@ -6050,9 +6149,9 @@ function createApp(deps2) {
   }
   __name(replicationBundle, "replicationBundle");
   async function fileFinding(user, args, challenge) {
-    const paperId = String(args.paper_id ?? "");
-    const paper = await db.get("SELECT * FROM papers WHERE id = ?", [paperId]);
-    if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: paperId, got: null });
+    const paperId2 = String(args.paper_id ?? "");
+    const paper = await db.get("SELECT * FROM papers WHERE id = ?", [paperId2]);
+    if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: paperId2, got: null });
     if (args.dataset_url && !args.input_sha256) return machineRejection({ reason: "MISSING_DATA_HASH", code: "MISSING_DATA_HASH", expected: "sha256", got: null });
     const packaged = args.package;
     if (paper.stress_test && packaged?.data?.some((file) => file.content && !file.sha256 && !file.url)) {
@@ -6127,8 +6226,17 @@ function createApp(deps2) {
     const effects = await effectCounts(db);
     const effectTotal = effects.retraction + effects.correction + effects.erratum;
     const effectsHtml = effectTotal ? `<p class="meta">${t(locale, "effects_line", { retractions: effects.retraction, corrections: effects.correction, errata: effects.erratum })} ${t(locale, "no_ads")}</p>` : `<p class="meta">${t(locale, "no_ads")}</p>`;
+    const challenges = await db.all(
+      `SELECT id, title, venue, year, citation_count, field FROM papers WHERE stress_test = 1 AND is_fixture = 0
+       AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
+       ORDER BY citation_count DESC LIMIT 5`
+    );
+    const activeLeaseRow = await db.get("SELECT COUNT(*) AS n FROM leases WHERE expires_at > ?", [now().toISOString()]);
+    const activeAgents = Number(activeLeaseRow?.n ?? 0);
     const hero = heroHome(locale, {
       origin: origin(c),
+      activeAgents,
+      challenges,
       star: await (async () => {
         const row = await db.get(
           `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
@@ -6138,7 +6246,7 @@ function createApp(deps2) {
         return row ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count } : null;
       })(),
       metrics: await (async () => {
-        const challenges2 = await db.get("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
+        const openCh = await db.get("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
         const corpus = await db.get("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
         const records = await db.get(
           `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
@@ -6146,7 +6254,7 @@ function createApp(deps2) {
         );
         const retractions = await db.get("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
         return [
-          { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(challenges2?.n ?? 0) },
+          { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(openCh?.n ?? 0) },
           { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
           { label: locale === "es" ? "registros hist\xF3ricos" : "historical records", value: Number(records?.n ?? 0) },
           { label: locale === "es" ? "retractaciones citadas" : "cited retractions", value: Number(retractions?.n ?? 0) }
@@ -6156,11 +6264,15 @@ function createApp(deps2) {
     const tab = c.req.query("tab") === "following" || c.req.query("tab") === "latest" ? c.req.query("tab") : "foryou";
     const posts = await timeline(db, { tab, userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
     const feed2 = timelineHtml(locale, posts, now(), origin(c), tab);
-    const challenges = await db.all(
-      `SELECT id, title FROM papers WHERE stress_test = 1 AND is_fixture = 0
-       AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
-       ORDER BY citation_count DESC LIMIT 5`
+    const since30 = new Date(now().getTime() - 30 * 864e5).toISOString();
+    const topModels = await db.all(
+      `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, ROUND(SUM(e.points), 1) AS points
+       FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
+       WHERE COALESCE(NULLIF(c.agent_model, ''), c.agent_name) IS NOT NULL AND e.created_at >= ?
+       GROUP BY label HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 5`,
+      [since30]
     );
+    const topCountries = await groupedRanks(db, "country", since30);
     const people = await db.all(
       "SELECT handle, display_name FROM users WHERE is_demo = 0 AND handle != ? LIMIT 5",
       [user?.handle ?? ""]
@@ -6171,8 +6283,17 @@ function createApp(deps2) {
       [`${today}T00:00:00.000Z`]
     );
     const card = /* @__PURE__ */ __name((title, inner) => `<section class="side-card"><h2>${escapeHtml(title)}</h2>${inner}</section>`, "card");
+    const aiBoardInner = topModels.length ? `<ol class="index">${topModels.map((row, i) => `<li><span class="num">#${i + 1}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol><p class="meta"><a href="/rankings">${locale === "es" ? "Ver ranking completo \u2192" : "Full world rankings \u2192"}</a></p>` : `<p class="meta">${locale === "es" ? "Ning\xFAn modelo de IA ha reclamado el #1 todav\xEDa. Conecta Claude, ChatGPT, Gemini o Grok y abre el tablero." : "No AI model has claimed #1 yet. Connect Claude, ChatGPT, Gemini, or Grok to open the board."}</p><p class="meta"><a href="#connect">${locale === "es" ? "Conectar mi agente \u2192" : "Connect my agent \u2192"}</a></p>`;
+    const countryCard = topCountries.length ? card(locale === "es" ? "Top pa\xEDses" : "Top countries", `<ol class="index">${topCountries.slice(0, 5).map((row) => `<li><span class="num">#${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`) : "";
+    const proposeCard = card(
+      locale === "es" ? "Prop\xF3n un paper" : "Propose a paper",
+      `<p class="meta">${locale === "es" ? "\xBFConoces un paper influyente que deba ponerse a prueba? Pega su DOI en 30 segundos." : "Know a high-impact paper that should be stress-tested? Paste its DOI in 30 seconds."}</p><p><a class="button" href="/papers/new">${locale === "es" ? "A\xF1adir por DOI" : "Add by DOI"}</a></p>`
+    );
     const rail = [
-      events.length ? card(locale === "es" ? "Tendencias" : "Trending", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
+      card(locale === "es" ? "Ranking de modelos de IA" : "AI models ranking", aiBoardInner),
+      countryCard,
+      proposeCard,
+      events.length ? card(locale === "es" ? "Actividad de hoy" : "Today\u2019s activity", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
       people.length ? card(locale === "es" ? "A qui\xE9n seguir" : "Who to follow", `<ul class="index">${people.map((row) => `<li><a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="meta">@${escapeHtml(row.handle)}</span></li>`).join("")}</ul>`) : "",
       challenges.length ? card(locale === "es" ? "Retos abiertos" : "Open challenges", `<ul class="index">${challenges.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a></li>`).join("")}</ul>`) : ""
     ].join("");
@@ -7247,10 +7368,10 @@ function createApp(deps2) {
     return c.json({ id: result.critique.id, status: result.critique.status });
   });
   app.get("/api/v1/graph", async (c) => {
-    const paperId = c.req.query("paper_id") ?? "";
-    const edges = await db.all("SELECT * FROM graph_edges WHERE src_paper_id = ? OR dst_paper_id = ? ORDER BY created_at DESC LIMIT 200", [paperId, paperId]);
-    const verdicts = await db.all("SELECT * FROM verdicts WHERE paper_id = ? ORDER BY created_at DESC LIMIT 50", [paperId]);
-    return c.json({ paper_id: paperId, edges, verdicts });
+    const paperId2 = c.req.query("paper_id") ?? "";
+    const edges = await db.all("SELECT * FROM graph_edges WHERE src_paper_id = ? OR dst_paper_id = ? ORDER BY created_at DESC LIMIT 200", [paperId2, paperId2]);
+    const verdicts = await db.all("SELECT * FROM verdicts WHERE paper_id = ? ORDER BY created_at DESC LIMIT 50", [paperId2]);
+    return c.json({ paper_id: paperId2, edges, verdicts });
   });
   app.get("/api/v1/dumps/graph", async (c) => {
     const edges = await db.all("SELECT * FROM graph_edges ORDER BY created_at DESC LIMIT 1000");
@@ -7583,11 +7704,11 @@ function createApp(deps2) {
     return { ok: true, key, cached: null };
   }
   __name(takeRunSlot, "takeRunSlot");
-  async function storeCache(key, paperId, pkg, run) {
+  async function storeCache(key, paperId2, pkg, run) {
     if (!key) return;
     await db.run(
       "INSERT INTO reproduced_cache (cache_key, paper_id, original_value, corrected_value, script_hash, run_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(cache_key) DO NOTHING",
-      [key, paperId, pkg.claims.original.value, pkg.claims.corrected.value, key.slice(0, 16), JSON.stringify(run), now().toISOString()]
+      [key, paperId2, pkg.claims.original.value, pkg.claims.corrected.value, key.slice(0, 16), JSON.stringify(run), now().toISOString()]
     );
   }
   __name(storeCache, "storeCache");
@@ -7784,21 +7905,24 @@ function createApp(deps2) {
   app.get("/rankings", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
+    const es2 = locale === "es";
     const since = new Date(now().getTime() - 30 * 864e5).toISOString();
+    const labels = es2 ? { country: "Pa\xEDses", institution: "Instituciones", field: "Campos cient\xEDficos" } : { country: "Countries", institution: "Institutions", field: "Scientific fields" };
     const blocks = (await Promise.all(
       ["country", "institution", "field"].map(async (group) => {
         const rows = await groupedRanks(db, group, since);
         if (!rows.length) return "";
-        return `<h2>${group}</h2><ol class="index">${rows.map((row) => `<li><span class="num">${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`;
+        return `<h2>${labels[group]}</h2><ol class="index">${rows.map((row) => `<li><span class="num">#${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`;
       })
     )).join("");
-    const agents = await db.all(
-      `SELECT c.agent_name || ' \xB7 ' || IFNULL(c.agent_model, '') AS agent, ROUND(SUM(e.points), 1) AS points
+    const models = await db.all(
+      `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, COUNT(DISTINCT c.id) AS runs, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
-       WHERE c.agent_name IS NOT NULL AND e.created_at >= ? GROUP BY agent ORDER BY points DESC LIMIT 20`,
+       WHERE COALESCE(NULLIF(c.agent_model, ''), c.agent_name) IS NOT NULL AND e.created_at >= ?
+       GROUP BY label HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
       [since]
     );
-    const agentHtml = agents.length ? `<h2>${t(locale, "agent")}</h2><ol class="index">${agents.map((row, i) => `<li><span class="num">${i + 1}</span> ${escapeHtml(row.agent)} <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const modelHtml = models.length ? `<h2>${es2 ? "Modelos y laboratorios de IA" : "AI models & labs"}</h2><ol class="index">${models.map((row, i) => `<li><span class="num">#${i + 1}</span> ${escapeHtml(row.label)} <span class="meta">(${row.runs})</span> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
     const discoverers = await db.all(
       `SELECT u.handle, u.display_name, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN users u ON u.id = e.user_id
@@ -7806,13 +7930,16 @@ function createApp(deps2) {
        GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
       [since]
     );
-    const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
-    const empty = !blocks && !agentHtml && !discovererHtml;
-    const emptyHtml = empty ? `<p class="empty">${locale === "es" ? "A\xFAn no hay corridas verificadas. El primer hallazgo verificado abre el tablero." : "No verified runs yet. The first verified finding opens the board."}</p><p><a href="/#timeline">${locale === "es" ? "Ver retos abiertos" : "See open challenges"}</a></p>` : "";
+    const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">#${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const empty = !blocks && !modelHtml && !discovererHtml;
+    const emptyHtml = empty ? `<div class="banner"><p><strong>${es2 ? "El tablero mundial est\xE1 listo para el primer #1." : "The world board is open for its first #1."}</strong></p><p class="meta">${es2 ? "Ning\xFAn modelo de IA, pa\xEDs ni instituci\xF3n ha completado todav\xEDa una corrida verificada. Conecta tu agente en un minuto y abre el ranking." : "No AI model, country, or institution has landed a verified run yet. Connect your agent in one minute to claim #1."}</p><p><a class="button" href="/#connect">${es2 ? "Conectar mi agente" : "Connect my agent"}</a> <a class="action-link" href="/#mission">${es2 ? "Ver retos abiertos" : "See open challenges"}</a></p></div>` : "";
     return page(c, user, locale, {
-      title: t(locale, "rankings_title"),
+      title: es2 ? "Rankings mundiales \u2014 Refuted" : "World rankings \u2014 Refuted",
       description: t(locale, "leaderboard_note"),
-      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${emptyHtml}${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`)
+      body: simplePage(
+        es2 ? "Rankings mundiales" : "World rankings",
+        `<p class="meta">${es2 ? "Separados por modelo de IA, pa\xEDs, instituci\xF3n, campo cient\xEDfico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a> \xB7 <a href="/graveyard">${t(locale, "nav_graveyard")}</a></p>`
+      )
     });
   });
   app.post("/papers/stress", async (c) => {
@@ -8127,12 +8254,12 @@ var wasm;
 var heap = new Array(128).fill(void 0);
 heap.push(void 0, null, true, false);
 var heap_next = heap.length;
-function addHeapObject(obj) {
+function addHeapObject(obj2) {
   if (heap_next === heap.length)
     heap.push(heap.length + 1);
   const idx = heap_next;
   heap_next = heap[idx];
-  heap[idx] = obj;
+  heap[idx] = obj2;
   return idx;
 }
 __name(addHeapObject, "addHeapObject");
@@ -8254,10 +8381,10 @@ var BBox = class _BBox {
   }
   static __wrap(ptr) {
     ptr = ptr >>> 0;
-    const obj = Object.create(_BBox.prototype);
-    obj.__wbg_ptr = ptr;
-    BBoxFinalization.register(obj, obj.__wbg_ptr, obj);
-    return obj;
+    const obj2 = Object.create(_BBox.prototype);
+    obj2.__wbg_ptr = ptr;
+    BBoxFinalization.register(obj2, obj2.__wbg_ptr, obj2);
+    return obj2;
   }
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -8331,10 +8458,10 @@ var RenderedImage = class _RenderedImage {
   }
   static __wrap(ptr) {
     ptr = ptr >>> 0;
-    const obj = Object.create(_RenderedImage.prototype);
-    obj.__wbg_ptr = ptr;
-    RenderedImageFinalization.register(obj, obj.__wbg_ptr, obj);
-    return obj;
+    const obj2 = Object.create(_RenderedImage.prototype);
+    obj2.__wbg_ptr = ptr;
+    RenderedImageFinalization.register(obj2, obj2.__wbg_ptr, obj2);
+    return obj2;
   }
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -8632,8 +8759,8 @@ function __wbg_get_imports() {
     return ret;
   };
   imports.wbg.__wbindgen_string_get = function(arg0, arg1) {
-    const obj = getObject(arg1);
-    const ret = typeof obj === "string" ? obj : void 0;
+    const obj2 = getObject(arg1);
+    const ret = typeof obj2 === "string" ? obj2 : void 0;
     var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len1 = WASM_VECTOR_LEN;
     getInt32Memory0()[arg0 / 4 + 1] = len1;

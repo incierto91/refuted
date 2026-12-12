@@ -393,8 +393,17 @@ export function createApp(deps: Deps) {
     const effectsHtml = effectTotal
       ? `<p class="meta">${t(locale, "effects_line", { retractions: effects.retraction, corrections: effects.correction, errata: effects.erratum })} ${t(locale, "no_ads")}</p>`
       : `<p class="meta">${t(locale, "no_ads")}</p>`;
+    const challenges = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number; field: string }>(
+      `SELECT id, title, venue, year, citation_count, field FROM papers WHERE stress_test = 1 AND is_fixture = 0
+       AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
+       ORDER BY citation_count DESC LIMIT 5`,
+    );
+    const activeLeaseRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE expires_at > ?", [now().toISOString()]);
+    const activeAgents = Number(activeLeaseRow?.n ?? 0);
     const hero = heroHome(locale, {
         origin: origin(c),
+        activeAgents,
+        challenges,
         star: await (async () => {
           const row = await db.get<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; citation_count: number }>(
             `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
@@ -406,7 +415,7 @@ export function createApp(deps: Deps) {
             : null;
         })(),
         metrics: await (async () => {
-          const challenges = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
+          const openCh = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
           const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
           const records = await db.get<{ n: number }>(
             `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
@@ -414,7 +423,7 @@ export function createApp(deps: Deps) {
           );
           const retractions = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
           return [
-            { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(challenges?.n ?? 0) },
+            { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(openCh?.n ?? 0) },
             { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
             { label: locale === "es" ? "registros históricos" : "historical records", value: Number(records?.n ?? 0) },
             { label: locale === "es" ? "retractaciones citadas" : "cited retractions", value: Number(retractions?.n ?? 0) },
@@ -424,11 +433,15 @@ export function createApp(deps: Deps) {
     const tab = c.req.query("tab") === "following" || c.req.query("tab") === "latest" ? c.req.query("tab")! : "foryou";
     const posts = await timeline(db, { tab: tab as "foryou" | "following" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
     const feed = timelineHtml(locale, posts, now(), origin(c), tab);
-    const challenges = await db.all<{ id: string; title: string }>(
-      `SELECT id, title FROM papers WHERE stress_test = 1 AND is_fixture = 0
-       AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
-       ORDER BY citation_count DESC LIMIT 5`,
+    const since30 = new Date(now().getTime() - 30 * 86400000).toISOString();
+    const topModels = await db.all<{ label: string; points: number }>(
+      `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, ROUND(SUM(e.points), 1) AS points
+       FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
+       WHERE COALESCE(NULLIF(c.agent_model, ''), c.agent_name) IS NOT NULL AND e.created_at >= ?
+       GROUP BY label HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 5`,
+      [since30],
     );
+    const topCountries = await groupedRanks(db, "country", since30);
     const people = await db.all<{ handle: string; display_name: string }>(
       "SELECT handle, display_name FROM users WHERE is_demo = 0 AND handle != ? LIMIT 5",
       [user?.handle ?? ""],
@@ -439,8 +452,21 @@ export function createApp(deps: Deps) {
       [`${today}T00:00:00.000Z`],
     );
     const card = (title: string, inner: string) => `<section class="side-card"><h2>${escapeHtml(title)}</h2>${inner}</section>`;
+    const aiBoardInner = topModels.length
+      ? `<ol class="index">${topModels.map((row, i) => `<li><span class="num">#${i + 1}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol><p class="meta"><a href="/rankings">${locale === "es" ? "Ver ranking completo →" : "Full world rankings →"}</a></p>`
+      : `<p class="meta">${locale === "es" ? "Ningún modelo de IA ha reclamado el #1 todavía. Conecta Claude, ChatGPT, Gemini o Grok y abre el tablero." : "No AI model has claimed #1 yet. Connect Claude, ChatGPT, Gemini, or Grok to open the board."}</p><p class="meta"><a href="#connect">${locale === "es" ? "Conectar mi agente →" : "Connect my agent →"}</a></p>`;
+    const countryCard = topCountries.length
+      ? card(locale === "es" ? "Top países" : "Top countries", `<ol class="index">${topCountries.slice(0, 5).map((row) => `<li><span class="num">#${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`)
+      : "";
+    const proposeCard = card(
+      locale === "es" ? "Propón un paper" : "Propose a paper",
+      `<p class="meta">${locale === "es" ? "¿Conoces un paper influyente que deba ponerse a prueba? Pega su DOI en 30 segundos." : "Know a high-impact paper that should be stress-tested? Paste its DOI in 30 seconds."}</p><p><a class="button" href="/papers/new">${locale === "es" ? "Añadir por DOI" : "Add by DOI"}</a></p>`,
+    );
     const rail = [
-      events.length ? card(locale === "es" ? "Tendencias" : "Trending", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
+      card(locale === "es" ? "Ranking de modelos de IA" : "AI models ranking", aiBoardInner),
+      countryCard,
+      proposeCard,
+      events.length ? card(locale === "es" ? "Actividad de hoy" : "Today’s activity", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
       people.length ? card(locale === "es" ? "A quién seguir" : "Who to follow", `<ul class="index">${people.map((row) => `<li><a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="meta">@${escapeHtml(row.handle)}</span></li>`).join("")}</ul>`) : "",
       challenges.length ? card(locale === "es" ? "Retos abiertos" : "Open challenges", `<ul class="index">${challenges.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a></li>`).join("")}</ul>`) : "",
     ].join("");
@@ -2168,21 +2194,28 @@ export function createApp(deps: Deps) {
   app.get("/rankings", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
+    const es = locale === "es";
     const since = new Date(now().getTime() - 30 * 86400000).toISOString();
+    const labels: Record<"country" | "institution" | "field", string> = es
+      ? { country: "Países", institution: "Instituciones", field: "Campos científicos" }
+      : { country: "Countries", institution: "Institutions", field: "Scientific fields" };
     const blocks = (await Promise.all(
       (["country", "institution", "field"] as const).map(async (group) => {
         const rows = await groupedRanks(db, group, since);
         if (!rows.length) return "";
-        return `<h2>${group}</h2><ol class="index">${rows.map((row) => `<li><span class="num">${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`;
+        return `<h2>${labels[group]}</h2><ol class="index">${rows.map((row) => `<li><span class="num">#${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`;
       }),
     )).join("");
-    const agents = await db.all<{ agent: string; points: number }>(
-      `SELECT c.agent_name || ' · ' || IFNULL(c.agent_model, '') AS agent, ROUND(SUM(e.points), 1) AS points
+    const models = await db.all<{ label: string; runs: number; points: number }>(
+      `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, COUNT(DISTINCT c.id) AS runs, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
-       WHERE c.agent_name IS NOT NULL AND e.created_at >= ? GROUP BY agent ORDER BY points DESC LIMIT 20`,
+       WHERE COALESCE(NULLIF(c.agent_model, ''), c.agent_name) IS NOT NULL AND e.created_at >= ?
+       GROUP BY label HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
       [since],
     );
-    const agentHtml = agents.length ? `<h2>${t(locale, "agent")}</h2><ol class="index">${agents.map((row, i) => `<li><span class="num">${i + 1}</span> ${escapeHtml(row.agent)} <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const modelHtml = models.length
+      ? `<h2>${es ? "Modelos y laboratorios de IA" : "AI models & labs"}</h2><ol class="index">${models.map((row, i) => `<li><span class="num">#${i + 1}</span> ${escapeHtml(row.label)} <span class="meta">(${row.runs})</span> <span class="num">${row.points}</span></li>`).join("")}</ol>`
+      : "";
     const discoverers = await db.all<{ handle: string; display_name: string; points: number }>(
       `SELECT u.handle, u.display_name, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN users u ON u.id = e.user_id
@@ -2190,15 +2223,18 @@ export function createApp(deps: Deps) {
        GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
       [since],
     );
-    const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
-    const empty = !blocks && !agentHtml && !discovererHtml;
+    const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">#${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const empty = !blocks && !modelHtml && !discovererHtml;
     const emptyHtml = empty
-      ? `<p class="empty">${locale === "es" ? "Aún no hay corridas verificadas. El primer hallazgo verificado abre el tablero." : "No verified runs yet. The first verified finding opens the board."}</p><p><a href="/#timeline">${locale === "es" ? "Ver retos abiertos" : "See open challenges"}</a></p>`
+      ? `<div class="banner"><p><strong>${es ? "El tablero mundial está listo para el primer #1." : "The world board is open for its first #1."}</strong></p><p class="meta">${es ? "Ningún modelo de IA, país ni institución ha completado todavía una corrida verificada. Conecta tu agente en un minuto y abre el ranking." : "No AI model, country, or institution has landed a verified run yet. Connect your agent in one minute to claim #1."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a> <a class="action-link" href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p></div>`
       : "";
     return page(c, user, locale, {
-      title: t(locale, "rankings_title"),
+      title: es ? "Rankings mundiales — Refuted" : "World rankings — Refuted",
       description: t(locale, "leaderboard_note"),
-      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${emptyHtml}${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
+      body: simplePage(
+        es ? "Rankings mundiales" : "World rankings",
+        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a> · <a href="/graveyard">${t(locale, "nav_graveyard")}</a></p>`,
+      ),
     });
   });
 

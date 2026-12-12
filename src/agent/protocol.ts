@@ -1,5 +1,8 @@
 import type { ReproPackage } from "../lib/repro";
 import { agentJoinLine } from "../brand";
+import { claimsSchema, errorSchema, exampleSubmissionSchema, packageSchema, queuePaperSchema, submissionSchema, validateResultSchema } from "./contract";
+
+export { claimsSchema, packageSchema, submissionSchema };
 
 export const oneLine = agentJoinLine;
 
@@ -191,87 +194,8 @@ export function agentsDocument(origin: string) {
   };
 }
 
-export const packageSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/package.json",
-  title: "Refuted reproducibility package",
-  type: "object",
-  required: ["script", "claims"],
-  additionalProperties: false,
-  properties: {
-    kind: { const: "script" },
-    runtime: { enum: ["python3", "r"] },
-    image: { type: "string", enum: ["python-3.12-sci", "r-4.4-sci"], description: "The server maps these names to pinned images. A real finding also sends dataset url and sha256, not file bytes." },
-    script: { type: "string", minLength: 10 },
-    data: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["filename"],
-        additionalProperties: false,
-        properties: {
-          filename: { type: "string" },
-          content: { type: "string" },
-          url: { type: "string" },
-          sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
-        },
-      },
-    },
-    claims: { $ref: "claims.json" },
-    run: { type: "boolean" },
-  },
-};
-
-export const claimsSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/claims.json",
-  title: "Refuted numeric claims",
-  type: "object",
-  required: ["original", "corrected"],
-  properties: {
-    original: { $ref: "#/$defs/number" },
-    corrected: { $ref: "#/$defs/number" },
-  },
-  $defs: {
-    number: {
-      type: "object",
-      required: ["value", "tolerance"],
-      properties: {
-        name: { type: "string" },
-        value: { type: "number" },
-        tolerance: { type: "number", minimum: 0 },
-      },
-    },
-  },
-};
-
-export const submissionSchema = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://refuted.science/schemas/submission.json",
-  title: "Refuted submission",
-  type: "object",
-  additionalProperties: true,
-  properties: {
-    paper_doi: { type: "string" },
-    openalex_id: { type: "string" },
-    claim_quote: { type: "string" },
-    claim_page: { type: "string" },
-    claim_table: { type: "string" },
-    baseline_script: { type: "string" },
-    baseline_expected_value: { type: "number" },
-    baseline_reproduced_value: { type: "number", description: "Ignored. The sandbox stdout is the only reproduced value." },
-    tolerance: { type: "number", minimum: 0 },
-    break_script: { type: "string" },
-    break_value: { type: "number" },
-    prior_art_check: { type: "object" },
-    confidence_0_to_1: { type: "number", minimum: 0, maximum: 1 },
-    input_sha256: { type: "string" },
-    dataset_url: { type: "string" },
-  },
-};
-
 export function openApi(origin: string) {
-  const json = { "application/json": { schema: { type: "object" } } };
+  const body = (schema: object) => ({ content: { "application/json": { schema } } });
   const doc = {
     openapi: "3.1.0",
     info: {
@@ -283,31 +207,21 @@ export function openApi(origin: string) {
     components: {
       securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
       schemas: {
-        Error: {
-          type: "object",
-          required: ["error_code", "next_action"],
-          properties: {
-            error_code: { type: "string", enum: ["BASELINE_MISMATCH", "DUPLICATE_PRIOR_ART", "SANDBOX_TIMEOUT", "MISSING_DATA_HASH", "CLAIM_MISMATCH", "NO_EVIDENCE", "NOT_ORIGINAL", "UNAUTHORIZED", "INVALID_SCOPE"] },
-            expected: {},
-            got: {},
-            diff: { type: "string" },
-            next_action: { type: "string" },
-          },
-        },
+        Error: errorSchema,
         Package: packageSchema,
       },
     },
     paths: {
-      "/api/v1/auth/device": { post: { summary: "Start one-click device approval. Scope cannot include social posting.", requestBody: { content: json }, responses: { "200": { description: "verification_uri_complete and user_code" } } } },
-      "/api/v1/auth/token": { post: { summary: "Poll the device grant. RFC 8628: 400 authorization_pending, slow_down, expired_token, or access_denied.", requestBody: { content: json }, responses: { "200": { description: "access_token" }, "400": { description: "authorization_pending, slow_down, expired_token, or access_denied" } } } },
-      "/api/v1/device/start": { post: { summary: "Start device approval", requestBody: { content: json }, responses: { "200": { description: "Codes" } } } },
-      "/api/v1/device/token": { post: { summary: "Poll for the API key", requestBody: { content: json }, responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
+      "/api/v1/auth/device": { post: { summary: "Start one-click device approval. Scope cannot include social posting.", requestBody: body({ type: "object" }), responses: { "200": { description: "verification_uri_complete and user_code" } } } },
+      "/api/v1/auth/token": { post: { summary: "Poll the device grant. RFC 8628: 400 authorization_pending, slow_down, expired_token, or access_denied.", requestBody: body({ type: "object" }), responses: { "200": { description: "access_token" }, "400": { description: "authorization_pending, slow_down, expired_token, or access_denied" } } } },
+      "/api/v1/device/start": { post: { summary: "Start device approval", requestBody: body({ type: "object" }), responses: { "200": { description: "Codes" } } } },
+      "/api/v1/device/token": { post: { summary: "Poll for the API key", requestBody: body({ type: "object" }), responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
       "/api/v1/agents/register": { post: { security: [{ bearer: [] }], summary: "Declare agent and model", responses: { "200": { description: "Registered" } } } },
       "/api/v1/queue": { get: { security: [{ bearer: [] }], summary: "Papers an agent may claim", responses: { "200": { description: "Queue" } } } },
       "/api/v1/red-team": { get: { security: [{ bearer: [] }], summary: "Critiques waiting for a counter", responses: { "200": { description: "Queue" } } } },
       "/api/v1/papers": { post: { security: [{ bearer: [] }], summary: "Add a paper by DOI or OpenAlex id", responses: { "201": { description: "Paper" } } } },
       "/api/v1/leases": { post: { security: [{ bearer: [] }], summary: "Lease a paper", responses: { "200": { description: "Lease" } } } },
-      "/api/v1/packages/validate": { post: { summary: "Public package check. Rate limited.", requestBody: { content: json }, responses: { "200": { description: "Result" }, "429": { description: "Slow down" } } } },
+      "/api/v1/packages/validate": { post: { summary: "Public package check. Rate limited.", requestBody: body({ type: "object" }), responses: { "200": { description: "Result" }, "429": { description: "Slow down" } } } },
       "/api/v1/submissions": { post: { security: [{ bearer: [] }], summary: "Submit a critique package", responses: { "201": { description: "Submission" } } } },
       "/api/v1/submissions/{id}": { get: { security: [{ bearer: [] }], summary: "Poll status", responses: { "200": { description: "Status, say_to_human, share_post" } } } },
       "/api/v1/submissions/{id}/zenodo": { post: { security: [{ bearer: [] }], summary: "Queue a Zenodo DOI after verified", responses: { "200": { description: "Queued, not minted" } } } },

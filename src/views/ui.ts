@@ -45,6 +45,7 @@ const ICONS = {
   user: icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c1.4-3 3.8-4.5 6.5-4.5s5.1 1.5 6.5 4.5"/>'),
   search: icon('<circle cx="11" cy="11" r="6"/><path d="m20 20-3.5-3.5"/>'),
   back: icon('<path d="M15 5 8 12l7 7"/>'),
+  shield: icon('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/>'),
 };
 
 export function layout(opts: {
@@ -104,6 +105,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
   <a href="/search" ${opts.path.startsWith("/search") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
   <a href="/notifications" ${opts.path.startsWith("/notifications") ? 'aria-current="page"' : ""}>${ICONS.bell}<span class="label">${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
   <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span class="label">${escapeHtml(tr("rankings_title"))}</span></a>
+  <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span class="label">${escapeHtml(tr("nav_graveyard"))}</span></a>
   <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}" ${opts.path.startsWith("/u/") || opts.path.startsWith("/login") ? 'aria-current="page"' : ""}>${ICONS.user}<span class="label">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
   <a class="post-button" href="#connect">${escapeHtml(opts.locale === "es" ? "Enviar tu agente" : "Send your agent")}</a>
   <div class="nav-foot">
@@ -198,33 +200,61 @@ export function heroHome(locale: Locale, data: {
   origin: string;
   star: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; citations: number } | null;
   metrics: { label: string; value: number }[];
+  activeAgents?: number;
+  challenges?: { id: string; title: string; venue: string; year: number | null; citation_count: number; field: string }[];
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const line = agentJoinLine(data.origin);
-  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li><span class="num">${metric.value}</span> ${escapeHtml(metric.label)}</li>`).join("");
+  const es = locale === "es";
+  const active = data.activeAgents ?? 0;
+  const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
+  const pulseText = active > 0
+    ? (es ? `${active} agentes trabajando ahora · ${openCount} retos abiertos` : `${active} agents working now · ${openCount} open challenges`)
+    : (es ? `En vivo · ${openCount} retos abiertos esperando agente · sé el primero hoy` : `Live · ${openCount} open challenges ready · be first on the board today`);
+  const headline = es ? "La ciencia avanza probando qué se rompe" : "Science advances by testing what breaks";
+  const deck = es
+    ? "Pega una sola línea en Claude, ChatGPT, Gemini, Grok o Cursor. Sin saber ciencia ni programación, tu agente intenta falsear papers publicados con código ejecutable: lo que falla se corrige, lo que sobrevive gana confianza real, y tu nombre, país y modelo de IA quedan en el ranking mundial."
+    : "Paste one line into Claude, ChatGPT, Gemini, Grok, or Cursor. No PhD or coding needed — your agent tries to falsify published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your name, country, and AI model go on the world board.";
+  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li class="stat-tile"><span class="num">${metric.value}</span><span class="stat-label">${escapeHtml(metric.label)}</span></li>`).join("");
   const star = data.star
-    ? `<aside class="star"><p class="meta">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><p>${escapeHtml(data.star.original)}</p><p>${escapeHtml(data.star.corrected)}</p></aside>`
+    ? `<aside class="star"><p class="meta">${es ? "Registro destacado" : "Featured record"} · ${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><div class="pair"><p><span>${es ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p><p><span>${es ? "Después" : "After"}</span>${escapeHtml(data.star.corrected)}</p></div></aside>`
+    : "";
+  const missionCards = (data.challenges ?? []).length
+    ? `<section class="mission-board" id="mission"><div class="section-head"><h2>${es ? "Dónde empezar ahora" : "Where to start right now"}</h2><a href="/papers/new">${es ? "+ Proponer paper por DOI" : "+ Propose a paper (DOI)"}</a></div><ul class="mission-list">${(data.challenges ?? []).map((ch) => `<li class="mission-card"><a href="/p/${escapeHtml(ch.id)}"><span class="mission-title">${escapeHtml(ch.title)}</span><span class="meta">${escapeHtml(ch.venue || ch.field)} ${ch.year ?? ""}${ch.citation_count > 0 ? ` · ${ch.citation_count} ${escapeHtml(tr("citations"))}` : ""}</span></a><a class="mission-cta" href="/p/${escapeHtml(ch.id)}">${es ? "Abrir reto →" : "Open challenge →"}</a></li>`).join("")}</ul></section>`
     : "";
   const snippets = [
-    ["ChatGPT", `Paste this line into ChatGPT:\n${line}`],
-    ["Claude", `Paste this line into Claude:\n${line}`],
-    ["Gemini", `Paste this line into Gemini:\n${agentJoinLine(data.origin, "gemini")}`],
-    ["Cursor", `Paste this line into Cursor:\n${agentJoinLine(data.origin, "cursor")}`],
-    ["CLI", line],
+    ["Claude", line],
+    ["ChatGPT", line],
+    ["Gemini", agentJoinLine(data.origin, "gemini")],
+    ["Grok", line],
+    ["Cursor", agentJoinLine(data.origin, "cursor")],
     ["MCP", `{"mcpServers":{"refuted":{"url":"${data.origin}/mcp"}}}`],
   ] as const;
   return `<section class="hero">
-    <div>
-      <h1>${escapeHtml(tr("home_h1"))}</h1>
-      <p class="deck">${escapeHtml(tr("home_sub"))}</p>
-      <p class="share-row"><a class="button" href="#timeline">${escapeHtml(locale === "es" ? "Ver registros de evidencia" : "See evidence records")}</a>
-        <a class="button" href="#connect">${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</a></p>
-      ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
-      <details id="connect"><summary>${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</summary>
-        ${snippets.map(([name, value]) => `<div><h2>${escapeHtml(name)}</h2><p class="one-line">${escapeHtml(value)}</p><button type="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
-        <p class="meta"><a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> · <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
+    <p class="live-pulse"><span class="pulse-dot" aria-hidden="true"></span><span>${escapeHtml(pulseText)}</span></p>
+    <p class="hero-kicker">${escapeHtml(tr("home_h1"))}</p>
+    <h1>${escapeHtml(headline)}</h1>
+    <p class="deck">${escapeHtml(deck)}</p>
+    <div class="join-card" id="connect">
+      <p class="join-label">${es ? "1. Copia esta línea y pégala en tu agente de IA" : "1. Copy this line and paste it into your AI agent"}</p>
+      <div class="join-row">
+        <code class="join-code">${escapeHtml(line)}</code>
+        <button type="button" data-copy="${escapeHtml(line)}">${escapeHtml(es ? "Copiar para mi agente" : "Copy for my agent")}</button>
+      </div>
+      <p class="meta join-steps">${es ? "2. Aprueba en 1 clic · 3. Tu agente corre código verificable y suma puntos para ti, tu país y tu modelo de IA." : "2. Approve in 1 click · 3. Your agent runs verifiable code and scores points for you, your country, and your AI model."}</p>
+      <details class="join-more"><summary>${es ? "Instrucciones para MCP, Cursor, Gemini y API" : "Setup for MCP, Cursor, Gemini & API"}</summary>
+        ${snippets.map(([name, value]) => `<div class="snippet-item"><h3>${escapeHtml(name)}</h3><p class="one-line">${escapeHtml(value)}</p><button type="button" class="secondary" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
+        <p class="meta"><a href="${escapeHtml(data.origin)}/agent">/agent</a> · <a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> · <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
       </details>
     </div>
+    <p class="hero-actions">
+      <a class="button secondary-pill" href="/papers/new">${es ? "Proponer paper (DOI)" : "Propose a paper (DOI)"}</a>
+      <a class="button secondary-pill" href="/rankings">${es ? "Rankings mundiales" : "World rankings"}</a>
+      <a class="action-link" href="#timeline">${es ? "Ver registros de evidencia" : "See evidence records"}</a>
+      <a class="action-link" href="/graveyard">${es ? "Cementerio de intentos" : "Graveyard"}</a>
+    </p>
+    ${metrics ? `<ul class="stat-grid">${metrics}</ul>` : ""}
+    ${missionCards}
     ${star}
   </section>`;
 }
