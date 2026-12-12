@@ -45,12 +45,17 @@ export function isPublicHttpsUrl(raw: string): boolean {
   }
 }
 
+export function sandboxImage(runtime: "python3" | "r"): string {
+  if (runtime === "python3" && process.env.REFUTED_PYTHON_IMAGE) return process.env.REFUTED_PYTHON_IMAGE;
+  return PINNED_IMAGES[runtime] ?? PINNED_IMAGES.python3;
+}
+
 export function buildDockerArgs(opts: {
   containerName: string;
   workDir: string;
   runtime: "python3" | "r";
 }): string[] {
-  const image = PINNED_IMAGES[opts.runtime] ?? PINNED_IMAGES.python3;
+  const image = sandboxImage(opts.runtime);
   const cmd = opts.runtime === "r"
     ? ["Rscript", "--vanilla", "/work/critique.R"]
     : ["python3", "-I", "-B", "/work/critique.py"];
@@ -70,6 +75,8 @@ export function buildDockerArgs(opts: {
     "-e", "HOME=/tmp",
     "-e", "TMPDIR=/tmp",
     "-e", "PYTHONDONTWRITEBYTECODE=1",
+    "-e", "OPENBLAS_NUM_THREADS=1",
+    "-e", "OMP_NUM_THREADS=1",
     "-v", `${opts.workDir}:/work:ro`,
     "-w", "/work",
     image,
@@ -146,7 +153,7 @@ export class DockerReproRunner implements ReproRunner {
       const args = buildDockerArgs({ containerName, workDir: dir, runtime });
       const exec = await runDocker(args, containerName);
       const actual = parseResultLine(exec.stdout);
-      const header = `[sandbox=docker image=${PINNED_IMAGES[runtime]} network=none hashes=${JSON.stringify(verifiedHashes)}]`;
+      const header = `[sandbox=docker image=${sandboxImage(runtime)} network=none hashes=${JSON.stringify(verifiedHashes)}]`;
       const logs = [header, exec.stdout, exec.stderr].filter(Boolean).join("\n").slice(0, 8000);
 
       if (exec.timedOut) {

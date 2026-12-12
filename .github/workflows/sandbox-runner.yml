@@ -28,12 +28,23 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Pre-pull pinned Python sandbox image
-        run: docker pull python:3.12-slim
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build cached scientific Python sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/sandbox.Dockerfile
+          load: true
+          tags: refuted-sci:3.12
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Run isolated sandbox against production D1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_ID: ${{ secrets.CLOUDFLARE_D1_ID }}
+          REFUTED_PYTHON_IMAGE: refuted-sci:3.12
         run: npx tsx src/runner/d1-sandbox-cli.ts
