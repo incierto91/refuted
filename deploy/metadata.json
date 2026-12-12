@@ -1,0 +1,37 @@
+{
+  "main_module": "worker.js",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "bindings": [
+    {
+      "type": "d1",
+      "name": "DB",
+      "id": "REPLACE_WITH_D1_UUID"
+    },
+    {
+      "type": "assets",
+      "name": "ASSETS"
+    },
+    {
+      "type": "plain_text",
+      "name": "BASE_URL",
+      "text": "https://refuted.science"
+    },
+    {
+      "type": "plain_text",
+      "name": "ALLOW_DEV_LOGIN",
+      "text": "0"
+    },
+    {
+      "type": "plain_text",
+      "name": "OPENALEX_MAILTO",
+      "text": "openalex@refuted.science"
+    }
+  ],
+  "assets": {
+    "jwt": "<completion_jwt from the assets upload session>"
+  }
+}

@@ -1,0 +1,616 @@
+import { agentJoinLine, brand, type Locale } from "../brand";
+import { badgeLabel, errorText, flawLabel, levelLabel, plainStatus, statusLabel, t, type MessageKey } from "../i18n/index";
+import { escapeHtml, formatTimestamp } from "../lib/text";
+
+export type Viewer = { handle: string; display_name: string; is_demo: number; role: string } | null;
+
+const FLAWS = [
+  "data_error",
+  "p_hacking",
+  "robustness",
+  "identification",
+  "survivorship",
+  "lookahead",
+  "fat_tails",
+  "arithmetic",
+  "replication",
+  "other",
+];
+
+export function shareTargets(url: string, text: string): [string, string][] {
+  const u = encodeURIComponent(url);
+  const textEnc = encodeURIComponent(text);
+  const both = encodeURIComponent(`${text} ${url}`);
+  return [
+    ["X", `https://twitter.com/intent/tweet?text=${textEnc}&url=${u}`],
+    ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${u}`],
+    ["Bluesky", `https://bsky.app/intent/compose?text=${both}`],
+    ["Threads", `https://www.threads.net/intent/post?text=${both}`],
+    ["Reddit", `https://www.reddit.com/submit?url=${u}&title=${textEnc}`],
+    ["WhatsApp", `https://wa.me/?text=${both}`],
+    ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+  ];
+}
+
+export function layout(opts: {
+  locale: Locale;
+  title: string;
+  description: string;
+  canonical: string;
+  image?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  user: Viewer;
+  path: string;
+  body: string;
+  jsonLd?: unknown;
+}): string {
+  const tr = (key: MessageKey) => t(opts.locale, key);
+  const next = encodeURIComponent(opts.path);
+  const other = opts.locale === "es" ? "en" : "es";
+  const links: [string, string][] = [
+    ["/discoveries", tr("nav_discoveries")],
+    ["/catalog", tr("catalog_title")],
+    ["/leaderboard", tr("nav_leaderboard")],
+  ];
+  if (opts.user) links.unshift(["/dashboard", tr("nav_dashboard")]);
+  const ogLocale = opts.locale === "es" ? "es_ES" : "en_US";
+  return `<!doctype html>
+<html lang="${opts.locale}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(opts.title)}</title>
+<meta name="description" content="${escapeHtml(opts.description)}">
+<link rel="canonical" href="${escapeHtml(opts.canonical)}">
+<link rel="alternate" hreflang="en" href="${escapeHtml(withLang(opts.canonical, "en"))}">
+<link rel="alternate" hreflang="es" href="${escapeHtml(withLang(opts.canonical, "es"))}">
+<link rel="alternate" hreflang="x-default" href="${escapeHtml(withLang(opts.canonical, "en"))}">
+<meta property="og:site_name" content="${escapeHtml(brand.name)}">
+<meta property="og:title" content="${escapeHtml(opts.title)}">
+<meta property="og:description" content="${escapeHtml(opts.description)}">
+<meta property="og:type" content="article">
+<meta property="og:url" content="${escapeHtml(opts.canonical)}">
+<meta property="og:locale" content="${ogLocale}">
+${opts.image ? `<meta property="og:image" content="${escapeHtml(opts.image)}">
+<meta property="og:image:width" content="${opts.imageWidth ?? 1200}">
+<meta property="og:image:height" content="${opts.imageHeight ?? 630}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${escapeHtml(opts.image)}">` : `<meta name="twitter:card" content="summary">`}
+<meta name="twitter:title" content="${escapeHtml(opts.title)}">
+<meta name="twitter:description" content="${escapeHtml(opts.description)}">
+<meta name="theme-color" content="#e6e0d4">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="alternate" type="application/rss+xml" title="${escapeHtml(tr("feed_title"))}" href="/feed.xml">
+${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, "\\u003c")}</script>` : ""}
+</head>
+<body>
+<a class="skip" href="#content">${escapeHtml(tr("skip"))}</a>
+<div class="sheet">
+<header class="masthead">
+  <div class="brand-block">
+    <a class="wordmark" href="/">${escapeHtml(brand.name)}</a>
+    <p class="tagline">${escapeHtml(tr("tagline"))}</p>
+  </div>
+  <form class="search" action="/search" method="get" role="search">
+    <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
+    <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
+    <button type="submit">${escapeHtml(tr("search_button"))}</button>
+  </form>
+  <div class="mast-tools">
+    <a class="lang" href="/lang/${other}?next=${next}">${escapeHtml(other === "es" ? tr("lang_es") : tr("lang_en"))}</a>
+    ${opts.user ? `<form method="post" action="/auth/logout"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : `<a href="/login">${escapeHtml(tr("nav_login"))}</a>`}
+  </div>
+</header>
+<nav class="nav" aria-label="${escapeHtml(tr("menu"))}">
+  ${links.map(([href, label]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join("")}
+</nav>
+<main id="content">${opts.body}</main>
+<footer class="site-footer">
+  <p class="policy">${escapeHtml(tr("policy"))}</p>
+  <details class="more">
+    <summary>${escapeHtml(tr("menu"))}</summary>
+    <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a> · <a href="/stats">${escapeHtml(tr("nav_stats"))}</a> · <a href="/graveyard">${escapeHtml(tr("nav_graveyard"))}</a> · <a href="/scoring">${escapeHtml(tr("nav_scoring"))}</a> · <a href="/challenges">${escapeHtml(tr("nav_challenges"))}</a> · <a href="/digest">${escapeHtml(tr("nav_digest"))}</a>${opts.user ? ` · <a href="/settings/keys">${escapeHtml(tr("nav_keys"))}</a>` : ""}${opts.user && (opts.user.role === "reviewer" || opts.user.role === "admin") ? ` · <a href="/moderation">${escapeHtml(tr("nav_moderation"))}</a>` : ""}</p>
+    <p><a href="/agent">agent</a> · <a href="/llms.txt">llms.txt</a> · <a href="/policy">${escapeHtml(tr("policy_title"))}</a> · <a href="/rankings">${escapeHtml(tr("rankings_title"))}</a> · <a href="/api/openapi.json">OpenAPI</a> · <a href="/feed.xml">RSS</a></p>
+  </details>
+</footer>
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>`;
+}
+
+function withLang(canonical: string, lang: Locale): string {
+  try {
+    const url = new URL(canonical);
+    url.searchParams.set("lang", lang);
+    return url.toString();
+  } catch {
+    return canonical;
+  }
+}
+
+export function shareBar(locale: Locale, url: string, text: string, imageBase: string, threadHref: string): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const links = shareTargets(url, text)
+    .map(([name, href]) => `<a class="share-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(name)}</a>`)
+    .join("");
+  return `<section class="share">
+    <h2>${escapeHtml(tr("share"))}</h2>
+    <div class="share-row">${links}
+      <button type="button" class="text" data-copy="${escapeHtml(url)}">${escapeHtml(tr("copy_link"))}</button>
+      <a href="${escapeHtml(threadHref)}">${escapeHtml(tr("thread_link"))}</a>
+    </div>
+    <p class="meta">${escapeHtml(tr("download_images"))}</p>
+    <div class="share-row">
+      <a href="${escapeHtml(imageBase)}/og.png?lang=${locale}" download>${escapeHtml(tr("download_og"))}</a>
+      <a href="${escapeHtml(imageBase)}/square.png?lang=${locale}" download>${escapeHtml(tr("download_square"))}</a>
+      <a href="${escapeHtml(imageBase)}/story.png?lang=${locale}" download>${escapeHtml(tr("download_story"))}</a>
+    </div>
+  </section>`;
+}
+
+function statusEl(locale: Locale, status: string): string {
+  return `<span class="status status-${escapeHtml(status)}">${escapeHtml(statusLabel(locale, status))}</span>`;
+}
+
+function stamp(locale: Locale, label: MessageKey, iso: string | null): string {
+  if (!iso) return "";
+  return `<p class="meta"><time datetime="${escapeHtml(iso)}">${escapeHtml(t(locale, label))} ${escapeHtml(formatTimestamp(iso, locale))}</time></p>`;
+}
+
+function activeDot(locale: Locale, iso: string | null, now: Date): string {
+  if (!iso) return "";
+  const age = now.getTime() - new Date(iso).getTime();
+  if (age < 0 || age > 48 * 3600 * 1000) return "";
+  return `<p class="active"><i></i>${escapeHtml(t(locale, "active"))}</p>`;
+}
+
+export function errorBanner(locale: Locale, code: string | null): string {
+  if (!code) return "";
+  return `<p class="error" role="alert">${escapeHtml(errorText(locale, code))}</p>`;
+}
+
+export function homePage(locale: Locale, data: {
+  verified: { id: string; title: string; plain: string; status: string; handle: string; evidence: string; updated_at: string }[];
+  activity: { summary: string; created_at: string; href: string }[];
+  debates: { id: string; title: string; n: number }[];
+  trending: { title: string; year: number | null; venue: string; citation_count: number; velocity: number; reason: string; doi: string | null; openalex_id: string | null }[];
+  leaders: { handle: string; display_name: string; reputation: number; agent: string | null }[];
+  demos: { handle: string; display_name: string; reputation: number }[];
+  counts: { key: string; n: number }[];
+  now: Date;
+  intro: string;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const lead = data.verified[0];
+  const leadHtml = lead
+    ? `<article class="lead">
+        <p class="meta">${escapeHtml(tr("home_verified"))}</p>
+        <h1><a href="/c/${escapeHtml(lead.id)}">${escapeHtml(lead.title)}</a></h1>
+        <p class="deck">${escapeHtml(lead.plain)}</p>
+        <p>${statusEl(locale, lead.status)} <span class="meta">${escapeHtml(levelLabel(locale, lead.evidence))} · @${escapeHtml(lead.handle)}</span></p>
+        ${stamp(locale, "last_updated", lead.updated_at)}
+      </article>`
+    : `<article class="lead"><h1>${escapeHtml(tr("home_empty_title"))}</h1><p class="deck">${escapeHtml(tr("home_empty_body"))}</p><p><a class="button" href="/papers/new">${escapeHtml(tr("nav_new"))}</a></p></article>`;
+  const rest = data.verified.slice(1, 5).map((item) => `<li><a href="/c/${escapeHtml(item.id)}">${escapeHtml(item.title)}</a> ${statusEl(locale, item.status)}</li>`).join("");
+  const activity = data.activity.length
+    ? data.activity.map((a) => `<li><a href="${escapeHtml(a.href)}">${escapeHtml(a.summary)}</a> <time datetime="${escapeHtml(a.created_at)}">${escapeHtml(formatTimestamp(a.created_at, locale))}</time></li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("home_no_activity"))}</li>`;
+  const debates = data.debates.length
+    ? data.debates.map((d) => `<li><a href="/p/${escapeHtml(d.id)}">${escapeHtml(d.title)}</a> <span class="num">${d.n}</span></li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("home_no_debates"))}</li>`;
+  const trending = data.trending.length
+    ? data.trending.map((item) => {
+        const q = item.doi ? `doi=${encodeURIComponent(item.doi)}` : `openalex=${encodeURIComponent(item.openalex_id ?? "")}`;
+        const reason = item.reason === "retracted" ? tr("reason_retracted") : tr("reason_citation_velocity");
+        return `<li><a href="/papers/new?${q}">${escapeHtml(item.title)}</a><span class="meta">${escapeHtml(item.venue)} ${item.year ?? ""} · ${item.citation_count} ${escapeHtml(tr("citations"))} · ${escapeHtml(reason)}</span><a class="challenge" href="/papers/new?${q}">${escapeHtml(tr("challenge"))}</a></li>`;
+      }).join("")
+    : `<li class="quiet">${escapeHtml(tr("home_no_trending"))}</li>`;
+  const leaders = data.leaders.length
+    ? data.leaders.map((u, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(u.handle)}">${escapeHtml(u.display_name)}</a> <span class="num">${u.reputation}</span>${u.agent ? `<span class="meta">${escapeHtml(u.agent)}</span>` : ""}</li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("home_no_board"))}</li>`;
+  const counts = `<table class="data"><caption>${escapeHtml(tr("home_counters"))}</caption><thead><tr><th>${escapeHtml(tr("decision"))}</th><th>${escapeHtml(tr("stats_title"))}</th></tr></thead><tbody>${data.counts
+    .map((c) => `<tr><td>${escapeHtml(stageName(locale, c.key))}</td><td class="num">${c.n}</td></tr>`)
+    .join("")}</tbody></table><p class="meta">${escapeHtml(tr("home_counters_note"))}</p>`;
+  return `${data.intro}<div class="front">
+    <div>
+      ${leadHtml}
+      ${rest ? `<ol class="index">${rest}</ol>` : ""}
+      <section><h2>${escapeHtml(tr("home_activity"))}</h2><ul class="index">${activity}</ul></section>
+      ${counts}
+    </div>
+    <aside class="rail">
+      <section><h2>${escapeHtml(tr("home_trending"))}</h2><ul class="stack">${trending}</ul></section>
+      <section><h2>${escapeHtml(tr("home_debates"))}</h2><ul class="index">${debates}</ul></section>
+      <section><h2>${escapeHtml(tr("home_board"))}</h2><ol class="index">${leaders}</ol><p><a href="/leaderboard">${escapeHtml(tr("nav_leaderboard"))}</a></p></section>
+    </aside>
+  </div>`;
+}
+
+function stageName(locale: Locale, key: string): string {
+  const map: Record<string, MessageKey> = {
+    submitted: "stage_submitted",
+    passed_rerun: "stage_passed_rerun",
+    passed_red_team: "stage_passed_red_team",
+    verified: "stage_verified",
+    rejected: "stage_rejected",
+    misstated: "stage_misstated",
+    non_original: "stage_non_original",
+    disputed: "stage_disputed",
+  };
+  return t(locale, map[key] ?? "stage_submitted");
+}
+
+export function paperPage(locale: Locale, data: {
+  paper: {
+    id: string; title: string; venue: string; year: number | null; citation_count: number; citation_velocity: number;
+    abstract: string; field: string; doi: string | null; landing_url: string; updated_at: string; metadata_refreshed_at: string | null;
+    authors: { name: string; orcid: string | null }[];
+  };
+  claims: { id: string; statement: string }[];
+  critiques: { id: string; status: string; flaw_type: string; plain_summary: string; evidence_level: string; handle: string; is_demo: number; kind: string; updated_at: string; parent_id: string | null; agent_name: string | null; agent_model: string | null; discovery: string }[];
+  replies: { id: string; plain_summary: string; handle: string; demonstration: boolean; created_at: string }[];
+  flags: { kind: string; detail: string; source_url: string; created_at: string }[];
+  bounties: { title: string; description: string; season: string; amount_label: string; sponsor: string; status: string }[];
+  user: Viewer;
+  notice: string | null;
+  now: Date;
+  canonical: string;
+  blurb: string;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const authors = data.paper.authors.map((a) => a.orcid ? `<a href="https://orcid.org/${escapeHtml(a.orcid)}">${escapeHtml(a.name)}</a>` : escapeHtml(a.name)).join(", ");
+  const claims = data.claims.length
+    ? `<ol class="claims">${data.claims.map((c) => `<li id="claim-${escapeHtml(c.id)}">${escapeHtml(c.statement)}</li>`).join("")}</ol>`
+    : `<p class="quiet">${escapeHtml(tr("no_claims"))}</p>`;
+  const top = data.critiques.filter((c) => c.kind !== "author_reply" && !c.parent_id);
+  const critiqueHtml = top.length
+    ? top.map((c) => {
+        const children = data.critiques.filter((k) => k.parent_id === c.id);
+        return `<article class="entry">
+          <h3><a href="/c/${escapeHtml(c.id)}">${escapeHtml(flawLabel(locale, c.flaw_type))}</a></h3>
+          <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} · @${escapeHtml(c.handle)}${c.is_demo ? ` · ${escapeHtml(tr("demo_badge"))}` : ""}${c.agent_name ? ` · ${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}` : ""}</p>
+          <p>${escapeHtml(c.plain_summary)}</p>
+          ${c.discovery === "historical_record" ? `<p class="meta">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
+          ${children.length ? `<ul>${children.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">${escapeHtml(tr("file_counter"))}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul>` : ""}
+        </article>`;
+      }).join("")
+    : `<p class="quiet">${escapeHtml(tr("no_critiques"))}</p>`;
+  const replies = data.replies.length
+    ? data.replies.map((r) => `<article class="entry">${r.demonstration ? `<p class="banner">${escapeHtml(tr("reply_demo_banner"))}</p>` : ""}<p>${escapeHtml(r.plain_summary)}</p><p class="meta">@${escapeHtml(r.handle)} · <time datetime="${escapeHtml(r.created_at)}">${escapeHtml(formatTimestamp(r.created_at, locale))}</time></p></article>`).join("")
+    : `<p class="quiet">${escapeHtml(tr("author_reply_empty"))}</p>`;
+  const flags = data.flags.length
+    ? `<section><h2>${escapeHtml(tr("flags"))}</h2><ul class="index">${data.flags.map((f) => `<li><strong>${escapeHtml(f.kind)}</strong> ${escapeHtml(f.detail)} ${f.source_url ? `<a href="${escapeHtml(f.source_url)}">${escapeHtml(f.source_url)}</a>` : ""}</li>`).join("")}</ul></section>`
+    : "";
+  const bounties = data.bounties.length
+    ? `<ul class="index">${data.bounties.map((b) => `<li><strong>${escapeHtml(b.title)}</strong> <span class="meta">${escapeHtml(b.season)} · ${escapeHtml(b.amount_label)} · ${escapeHtml(b.sponsor)}</span><p>${escapeHtml(b.description)}</p></li>`).join("")}</ul>`
+    : `<p class="quiet">${escapeHtml(tr("challenges_empty"))}</p>`;
+  return `${errorBanner(locale, data.notice)}
+<article>
+  <header class="paper-head">
+    <h1>${escapeHtml(data.paper.title)}</h1>
+    <p class="meta">${authors}</p>
+    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} · <span class="num">${data.paper.citation_count}</span> ${escapeHtml(tr("citations"))} · ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` · ${escapeHtml(data.paper.field)}` : ""}</p>
+    ${data.paper.doi ? `<p class="meta"><a href="https://doi.org/${escapeHtml(data.paper.doi)}">doi:${escapeHtml(data.paper.doi)}</a></p>` : ""}
+    ${stamp(locale, "last_updated", data.paper.updated_at)}
+    ${stamp(locale, "metadata_refreshed", data.paper.metadata_refreshed_at)}
+    ${activeDot(locale, data.paper.updated_at, data.now)}
+  </header>
+  <p class="policy">${escapeHtml(tr("policy"))}</p>
+  ${shareBar(locale, data.canonical, data.blurb, `/img/p/${data.paper.id}`, `/p/${data.paper.id}/thread`)}
+  ${data.paper.abstract ? `<section><h2>Abstract</h2><p class="measure">${escapeHtml(data.paper.abstract)}</p></section>` : ""}
+  <section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>
+  ${flags}
+  <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replies}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
+  <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
+  <section><h2>${escapeHtml(tr("nav_challenges"))}</h2>${bounties}<p><a href="/challenges">${escapeHtml(tr("bounty_new"))}</a></p></section>
+  <form class="inline-form" method="post" action="/report">
+    <input type="hidden" name="target_type" value="paper">
+    <input type="hidden" name="target_id" value="${escapeHtml(data.paper.id)}">
+    <label>${escapeHtml(tr("report_reason"))}<input name="reason" required maxlength="500"></label>
+    <button class="secondary" type="submit">${escapeHtml(tr("report"))}</button>
+    <p class="meta">${escapeHtml(tr("report_help"))}</p>
+  </form>
+</article>`;
+}
+
+export function critiqueForm(locale: Locale, data: {
+  paperId: string;
+  paperTitle: string;
+  claims: { id: string; statement: string }[];
+  parentId?: string;
+  mode: "critique" | "counter" | "reply";
+  error: string | null;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const action = data.mode === "reply" ? `/p/${data.paperId}/reply` : `/p/${data.paperId}/critiques`;
+  const heading = data.mode === "reply" ? tr("file_reply") : data.mode === "counter" ? tr("file_counter") : tr("file_critique");
+  const claimOptions = data.claims.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.statement.slice(0, 180))}</option>`).join("");
+  const flaws = FLAWS.map((f) => `<option value="${f}">${escapeHtml(flawLabel(locale, f))}</option>`).join("");
+  const kinds = ["data", "code", "notebook", "calculation", "other"]
+    .map((k) => `<option value="${k}">${escapeHtml(t(locale, `kind_${k}` as MessageKey))}</option>`)
+    .join("");
+  const linkRow = (n: number) => `<div class="link-row">
+      <label>${escapeHtml(tr("form_link_url"))} ${n}<input name="link_url_${n}" type="url" inputmode="url"></label>
+      <label>${escapeHtml(tr("form_link_label"))}<input name="link_label_${n}"></label>
+      <label>${escapeHtml(tr("form_link_kind"))}<select name="link_kind_${n}">${kinds}</select></label>
+    </div>`;
+  const packageBlock = data.mode === "reply" ? "" : `<fieldset>
+      <legend>${escapeHtml(tr("form_package"))}</legend>
+      <p class="meta">${escapeHtml(tr("form_package_help"))}</p>
+      <label>${escapeHtml(tr("form_script"))}<textarea name="pkg_script" required spellcheck="false"></textarea></label>
+      <label>${escapeHtml(tr("form_data_name"))}<input name="pkg_data_name" value="rows.csv"></label>
+      <label>${escapeHtml(tr("form_data"))}<textarea name="pkg_data" spellcheck="false"></textarea></label>
+      <label>${escapeHtml(tr("form_image"))}<input name="pkg_image" value="python:3.12-slim"></label>
+      <div class="split">
+        <label>${escapeHtml(tr("form_num_original"))}<input name="claim_original" inputmode="decimal" required></label>
+        <label>${escapeHtml(tr("form_tolerance"))}<input name="claim_original_tol" value="0.05" inputmode="decimal"></label>
+      </div>
+      <div class="split">
+        <label>${escapeHtml(tr("form_num_corrected"))}<input name="claim_corrected" inputmode="decimal" required></label>
+        <label>${escapeHtml(tr("form_tolerance"))}<input name="claim_corrected_tol" value="0.05" inputmode="decimal"></label>
+      </div>
+    </fieldset>`;
+  return `<article class="form-page">
+    <h1>${escapeHtml(heading)}</h1>
+    <p class="meta">${escapeHtml(tr("on_paper"))} <a href="/p/${escapeHtml(data.paperId)}">${escapeHtml(data.paperTitle)}</a></p>
+    <p class="policy">${escapeHtml(tr("policy"))}</p>
+    ${errorBanner(locale, data.error)}
+    <form method="post" action="${escapeHtml(action)}">
+      ${data.parentId ? `<input type="hidden" name="parent_id" value="${escapeHtml(data.parentId)}">` : ""}
+      <input type="hidden" name="kind" value="${data.mode === "reply" ? "author_reply" : data.mode}">
+      ${claimOptions ? `<label>${escapeHtml(tr("central_claims"))}<select name="claim_id"><option value=""></option>${claimOptions}</select></label>` : ""}
+      <label>${escapeHtml(tr("form_claim"))}<textarea name="targeted_claim" required></textarea></label>
+      <p class="meta">${escapeHtml(tr("form_claim_help"))}</p>
+      ${data.mode === "reply" ? "" : `<label>${escapeHtml(tr("form_flaw"))}<select name="flaw_type" required>${flaws}</select></label>`}
+      <label>${escapeHtml(tr("form_plain"))}<textarea name="plain_summary" required></textarea></label>
+      <label>${escapeHtml(tr("form_technical"))}<textarea name="technical_explanation" required></textarea></label>
+      ${data.mode === "reply" ? "" : `<div class="split">
+        <label>${escapeHtml(tr("form_original"))}<input name="original_result" required></label>
+        <label>${escapeHtml(tr("form_corrected"))}<input name="corrected_result" required></label>
+      </div>
+      <label>${escapeHtml(tr("form_level"))}<select name="evidence_level">
+        <option value="demonstrated">${escapeHtml(levelLabel(locale, "demonstrated"))}</option>
+        <option value="strong">${escapeHtml(levelLabel(locale, "strong"))}</option>
+        <option value="conjecture">${escapeHtml(levelLabel(locale, "conjecture"))}</option>
+      </select></label>
+      <label>${escapeHtml(tr("form_confidence"))}<input name="confidence" inputmode="decimal" min="0" max="1" step="0.01" required></label>
+      <p class="meta">${escapeHtml(tr("form_confidence_help"))}</p>`}
+      <label>${escapeHtml(tr("form_coi"))}<input name="coi" required></label>
+      <p class="meta">${escapeHtml(tr("form_coi_help"))}</p>
+      <fieldset>
+        <legend>${escapeHtml(tr("form_evidence"))}</legend>
+        <p class="meta">${escapeHtml(tr("form_evidence_help"))}</p>
+        ${linkRow(1)}${linkRow(2)}${linkRow(3)}
+      </fieldset>
+      ${packageBlock}
+      <button type="submit">${escapeHtml(tr("form_submit"))}</button>
+    </form>
+  </article>`;
+}
+
+export function paperForm(locale: Locale, error: string | null, prefill: string): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  return `<article class="form-page">
+    <h1>${escapeHtml(tr("nav_new"))}</h1>
+    <p class="measure">${escapeHtml(tr("form_paper_help"))}</p>
+    ${errorBanner(locale, error)}
+    <form method="post" action="/papers">
+      <label>${escapeHtml(tr("form_paper_doi"))}<input name="identifier" required value="${escapeHtml(prefill)}"></label>
+      <label>${escapeHtml(tr("form_claims"))}<textarea name="claims" placeholder=""></textarea></label>
+      <button type="submit">${escapeHtml(tr("form_add_paper"))}</button>
+    </form>
+  </article>`;
+}
+
+export function critiquePage(locale: Locale, data: {
+  critique: {
+    id: string; status: string; flaw_type: string; targeted_claim: string; plain_summary: string; technical_explanation: string;
+    original_result: string; corrected_result: string; evidence_level: string; confidence: number | null; coi_declaration: string;
+    updated_at: string; created_at: string; agent_name: string | null; agent_model: string | null; discovery: string;
+    rejection_reason: string; prescreen_json: string; run_json: string; kind: string; points_awarded: number;
+  };
+  paper: { id: string; title: string };
+  author: { handle: string; is_demo: number; display_name: string };
+  links: { url: string; label: string; kind: string }[];
+  counters: { id: string; status: string; handle: string }[];
+  canReview: boolean;
+  notice: string | null;
+  canonical: string;
+  blurb: string;
+  zenodo: string | null;
+  now: Date;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const c = data.critique;
+  let prescreen = "";
+  try {
+    const parsed = JSON.parse(c.prescreen_json) as { fidelity?: { score?: number; ok?: boolean }; matches?: { title: string }[]; priorError?: string };
+    const bits = [
+      parsed.fidelity ? `fidelity ${parsed.fidelity.score ?? ""} ${parsed.fidelity.ok ? "ok" : "fail"}` : "",
+      parsed.priorError ? `openalex ${parsed.priorError}` : "",
+      ...(parsed.matches ?? []).map((m) => m.title),
+    ].filter(Boolean);
+    if (bits.length) prescreen = `<section><h2>${escapeHtml(tr("prescreen"))}</h2><ul class="index">${bits.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul></section>`;
+  } catch { /* ignore */ }
+  let rerun = "";
+  try {
+    const run = JSON.parse(c.run_json) as { ok?: boolean; reason?: string; deferred?: boolean; original?: number; corrected?: number };
+    if (c.run_json && c.run_json !== "{}") {
+      rerun = `<section><h2>${escapeHtml(tr("rerun"))}</h2><p class="meta">${escapeHtml([run.ok ? "ok" : run.reason ?? "", run.deferred ? "deferred" : "", run.original !== undefined ? `original ${run.original}` : "", run.corrected !== undefined ? `corrected ${run.corrected}` : ""].filter(Boolean).join(" · "))}</p></section>`;
+    }
+  } catch { /* ignore */ }
+  const review = data.canReview && c.kind !== "author_reply"
+    ? `<form method="post" action="/c/${escapeHtml(c.id)}/review" class="form-page">
+        <h2>${escapeHtml(tr("decision"))}</h2>
+        <p class="meta">${escapeHtml(tr("review_help"))}</p>
+        <label>${escapeHtml(tr("reviewer_notes"))}<textarea name="notes" required></textarea></label>
+        <div class="share-row">
+          <button name="decision" value="under_review" class="secondary" type="submit">${escapeHtml(tr("take_review"))}</button>
+          <button name="decision" value="verified" type="submit">${escapeHtml(tr("verify"))}</button>
+          <button name="decision" value="disputed" class="secondary" type="submit">${escapeHtml(tr("dispute"))}</button>
+          <button name="decision" value="rejected" class="secondary" type="submit">${escapeHtml(tr("reject"))}</button>
+        </div>
+      </form>`
+    : "";
+  return `${errorBanner(locale, data.notice)}
+<article>
+  <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
+  <h1>${escapeHtml(flawLabel(locale, c.flaw_type))}</h1>
+  <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} · <a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>${data.author.is_demo ? ` · ${escapeHtml(tr("demo_badge"))}` : ""}</p>
+  ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
+  ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
+  ${c.rejection_reason ? `<p class="error">${escapeHtml(c.rejection_reason)}</p>` : ""}
+  ${stamp(locale, "last_updated", c.updated_at)}
+  ${activeDot(locale, c.updated_at, data.now)}
+  ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
+  <section><h2>${escapeHtml(tr("form_claim"))}</h2><blockquote class="measure">${escapeHtml(c.targeted_claim)}</blockquote></section>
+  <section><h2>${escapeHtml(tr("form_plain"))}</h2><p class="measure">${escapeHtml(c.plain_summary)}</p></section>
+  <section><h2>${escapeHtml(tr("form_technical"))}</h2><p class="measure">${escapeHtml(c.technical_explanation)}</p></section>
+  <div class="split results">
+    <section><h2>${escapeHtml(tr("form_original"))}</h2><p>${escapeHtml(c.original_result)}</p></section>
+    <section><h2>${escapeHtml(tr("form_corrected"))}</h2><p>${escapeHtml(c.corrected_result)}</p></section>
+  </div>
+  <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "—"}</span> · ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} · ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
+  <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
+  ${prescreen}${rerun}
+  ${c.kind !== "author_reply" ? `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(tr("file_counter"))}</a></p>` : ""}
+  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+  ${c.status === "verified" ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>
+    <p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
+  ${review}
+  <form class="inline-form" method="post" action="/report">
+    <input type="hidden" name="target_type" value="critique">
+    <input type="hidden" name="target_id" value="${escapeHtml(c.id)}">
+    <label>${escapeHtml(tr("report_reason"))}<input name="reason" required maxlength="500"></label>
+    <button class="secondary" type="submit">${escapeHtml(tr("report"))}</button>
+  </form>
+</article>`;
+}
+
+export function threadPage(locale: Locale, title: string, posts: string[]): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  return `<article>
+    <h1>${escapeHtml(tr("thread_title"))}</h1>
+    <p class="meta">${escapeHtml(title)}</p>
+    <p class="measure">${escapeHtml(tr("thread_help"))}</p>
+    <ol class="thread">${posts.map((p) => `<li><p class="measure">${escapeHtml(p)}</p><p class="meta"><span class="num">${p.length}</span></p><button type="button" class="text" data-copy="${escapeHtml(p)}">${escapeHtml(tr("copy_post"))}</button></li>`).join("")}</ol>
+  </article>`;
+}
+
+export function profilePage(locale: Locale, data: {
+  user: { handle: string; display_name: string; orcid: string | null; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
+  badges: { badge: string }[];
+  critiques: { id: string; status: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }[];
+  calibration: number | null;
+  editable: boolean;
+  canonical: string;
+  blurb: string;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const u = data.user;
+  const edit = data.editable
+    ? `<form method="post" action="/u/${escapeHtml(u.handle)}" class="form-page">
+        <h2>${escapeHtml(tr("profile_edit"))}</h2>
+        <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
+        <label>Country<input name="country" value="${escapeHtml((u as { country?: string }).country ?? "")}" maxlength="80"></label>
+        <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
+        <label>${escapeHtml(tr("collaborators"))}<input name="collaborators" value="${escapeHtml(u.collaborator_handles)}"></label>
+        <p class="meta">${escapeHtml(tr("collaborators_help"))}</p>
+        <button type="submit">${escapeHtml(tr("save"))}</button>
+      </form>`
+    : "";
+  return `<article>
+    <h1>${escapeHtml(u.display_name)}${u.is_demo ? ` <span class="meta">${escapeHtml(tr("demo_badge"))}</span>` : ""}</h1>
+    <p class="meta">@${escapeHtml(u.handle)}${u.orcid ? ` · <a href="https://orcid.org/${escapeHtml(u.orcid)}">${escapeHtml(u.orcid)}</a>` : ""}</p>
+    ${u.affiliation ? `<p>${escapeHtml(u.affiliation)}</p>` : ""}
+    ${u.bio ? `<p class="measure">${escapeHtml(u.bio)}</p>` : ""}
+    <p>${escapeHtml(tr("reputation"))} <span class="num">${u.reputation}</span> · ${escapeHtml(tr("provisional"))} <span class="num">${u.provisional_reputation}</span></p>
+    <p>${escapeHtml(tr("calibration"))}: <span class="num">${data.calibration === null ? "—" : data.calibration}</span></p>
+    ${data.calibration === null ? `<p class="meta">${escapeHtml(tr("calibration_pending"))}</p>` : ""}
+    ${shareBar(locale, data.canonical, data.blurb, `/img/u/${u.handle}`, `/u/${u.handle}`)}
+    <section><h2>${escapeHtml(tr("badges"))}</h2>${data.badges.length ? `<ul class="index">${data.badges.map((b) => `<li><a href="/img/b/${escapeHtml(u.handle)}/${encodeURIComponent(b.badge)}/og.png?lang=${locale}">${escapeHtml(badgeLabel(locale, b.badge))}</a></li>`).join("")}</ul>` : `<p class="quiet">${escapeHtml(tr("no_badges"))}</p>`}</section>
+    <section><h2>${escapeHtml(tr("critiques"))}</h2><ul class="index">${data.critiques.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> ${statusEl(locale, c.status)} <span class="num">${c.points_awarded}</span> ${c.agent_name ? `<span class="meta">${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}</span>` : ""}</li>`).join("")}</ul></section>
+    ${edit}
+  </article>`;
+}
+
+export function simplePage(title: string, body: string): string {
+  return `<article><h1>${escapeHtml(title)}</h1>${body}</article>`;
+}
+
+export function notFoundPage(locale: Locale): string {
+  return `<article><h1>${escapeHtml(t(locale, "not_found"))}</h1><p><a href="/">${escapeHtml(t(locale, "back_home"))}</a></p></article>`;
+}
+
+export function agentLine(origin: string, client?: string, apiKey?: string): string {
+  return agentJoinLine(origin, client, apiKey);
+}
+
+export function connectBlock(locale: Locale, origin: string, personalLine: string | null, loggedIn: boolean): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const line = agentLine(origin);
+  const clients = [
+    ["Claude Code", "claude"],
+    ["Codex", "codex"],
+    ["Cursor", "cursor"],
+    ["Gemini CLI", "gemini"],
+  ] as const;
+  const variants = clients
+    .map(([name, id]) => {
+      const variant = agentLine(origin, id);
+      return `<li><span>${escapeHtml(name)}</span> <code>${escapeHtml(variant)}</code> <button type="button" data-copy="${escapeHtml(variant)}" data-copied="${escapeHtml(tr("copied"))}">${escapeHtml(tr("connect_copy"))}</button></li>`;
+    })
+    .join("");
+  const personal = personalLine
+    ? `<div class="personal-line"><h2>${escapeHtml(tr("connect_personal"))}</h2><p>${escapeHtml(tr("connect_personal_help"))}</p><p class="one-line" id="personal-line">${escapeHtml(personalLine)}</p><button type="button" class="button" data-copy="${escapeHtml(personalLine)}" data-copied="${escapeHtml(tr("copied"))}">${escapeHtml(tr("connect_copy"))}</button></div>`
+    : loggedIn
+      ? `<form method="post" action="/settings/agent-line"><button type="submit">${escapeHtml(tr("connect_make"))}</button><p class="meta">${escapeHtml(tr("connect_personal_help"))}</p></form>`
+      : `<p class="meta"><a href="/login">${escapeHtml(tr("nav_login"))}</a></p>`;
+  return `<section class="connect" id="connect">
+    <h1>${escapeHtml(tr("connect_title"))}</h1>
+    <p class="deck">${escapeHtml(tr("connect_body"))}</p>
+    <p class="one-line" id="agent-line">${escapeHtml(line)}</p>
+    <button type="button" class="button" data-copy="${escapeHtml(line)}" data-copied="${escapeHtml(tr("copied"))}">${escapeHtml(tr("connect_copy"))}</button>
+    <h2>${escapeHtml(tr("connect_variants"))}</h2>
+    <ul class="variants">${variants}</ul>
+    ${personal}
+  </section>`;
+}
+
+export function dashboardPage(locale: Locale, data: {
+  name: string;
+  handle: string;
+  reputation: number;
+  provisional: number;
+  calibration: number | null;
+  impact: string;
+  badges: { badge: string }[];
+  items: { id: string; title: string; status: string; agent: string | null }[];
+  leases: { title: string; expires_at: string }[];
+  canonical: string;
+  blurb: string;
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const items = data.items.length
+    ? data.items.map((item) => `<li><a href="/c/${escapeHtml(item.id)}">${escapeHtml(item.title)}</a><p>${escapeHtml(plainStatus(locale, item.status))}</p>${item.agent ? `<p class="meta">${escapeHtml(item.agent)}</p>` : ""}</li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("dashboard_empty"))}</li>`;
+  const badges = data.badges.length
+    ? data.badges.map((b) => `<li><a href="/img/b/${escapeHtml(data.handle)}/${encodeURIComponent(b.badge)}/og.png?lang=${locale}">${escapeHtml(badgeLabel(locale, b.badge))}</a></li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("no_badges"))}</li>`;
+  const leases = data.leases.length
+    ? data.leases.map((l) => `<li>${escapeHtml(l.title)} <span class="meta">${escapeHtml(tr("lease_until"))} ${escapeHtml(formatTimestamp(l.expires_at, locale))}</span></li>`).join("")
+    : `<li class="quiet">${escapeHtml(tr("no_lease"))}</li>`;
+  return `<article class="dashboard">
+    <h1>${escapeHtml(tr("dashboard_title"))}</h1>
+    <p class="deck">${escapeHtml(data.impact)}</p>
+    <p class="meta">${escapeHtml(tr("dashboard_plain"))}</p>
+    <p><span class="num">${data.reputation}</span> ${escapeHtml(tr("reputation"))}${data.calibration === null ? "" : ` · ${escapeHtml(tr("calibration"))} <span class="num">${data.calibration}</span>`}</p>
+    ${shareBar(locale, data.canonical, data.blurb, `/img/u/${data.handle}`, `/u/${data.handle}`)}
+    <section><h2>${escapeHtml(tr("dashboard_doing"))}</h2><ul class="index">${leases}</ul></section>
+    <section><h2>${escapeHtml(tr("dashboard_stages"))}</h2><ul class="stack">${items}</ul></section>
+    <section><h2>${escapeHtml(tr("badges"))}</h2><ul class="index">${badges}</ul></section>
+  </article>`;
+}

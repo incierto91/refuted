@@ -1,0 +1,1768 @@
+import { Hono, type Context } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
+import { brand, type Locale } from "./brand";
+import { agentSpeech } from "./agent/speech";
+import { AGENT_EXAMPLE, agentsDocument, claimsSchema, joinMarkdown, llmsText, oneLine, openApi, packageSchema } from "./agent/protocol";
+import type { Db } from "./db/index";
+import { plainStatus, t } from "./i18n/index";
+import type { CrossrefClient, OpenAlexClient, OpenAlexWork } from "./lib/openalex";
+import { isOpenAlexId, normalizeDoi, openAlexKey } from "./lib/text";
+import type { ReproRunner } from "./lib/repro";
+import { validatePackage } from "./lib/repro";
+import {
+  burstAnomaly,
+  collusionRing,
+  critiqueFingerprint,
+  dailyRunQuota,
+  needsHumanReview,
+  runnerTier,
+  scriptCacheKey,
+  shardOf,
+  stakeFor,
+} from "./lib/scale";
+import { openSession, sealSession } from "./lib/session";
+import { escapeHtml, isoWeek, resolveLocale, safeHttpUrl, shortId, truncate } from "./lib/text";
+import { oneLineFlaw } from "./lib/text";
+import {
+  awardBadges,
+  calibrationOf,
+  claimLease,
+  createPaper,
+  ensureDemoUsers,
+  hitRate,
+  journalCommentMarkdown,
+  linkOrcid,
+  logActivity,
+  queueZenodo,
+  reviewCritique,
+  runDaily,
+  saveCommentDraft,
+  submitCritique,
+  type CritiqueRow,
+  type PaperRow,
+  type UserRow,
+} from "./services/domain";
+import { approveDevice, issueKey, pollDevice, startDevice, userForToken } from "./services/device";
+import { draftBody, effectCounts, groupedRanks, placePrediction, queueAuthorNotices, queueShareDraft, resolvePredictions, zenodoDeposit } from "./services/product";
+import { attackDiscovery, submitDiscovery, type DiscoveryRow } from "./services/discoveries";
+import { noveltyLabel } from "./lib/priorart";
+import {
+  connectBlock,
+  critiqueForm,
+  critiquePage,
+  dashboardPage,
+  errorBanner,
+  homePage,
+  layout,
+  notFoundPage,
+  paperForm,
+  paperPage,
+  profilePage,
+  shareBar,
+  simplePage,
+  threadPage,
+  type Viewer,
+} from "./views/ui";
+import { buildThread, shareBlurb } from "./lib/thread";
+import { flawLabel, levelLabel, statusLabel } from "./i18n/index";
+import { cardSize, cardSvg, type CardVariant } from "./share/card";
+
+export type AppEnv = {
+  sessionSecret: string;
+  allowDevLogin: boolean;
+  baseUrl?: string;
+  mailto: string;
+  orcidClientId?: string;
+  orcidClientSecret?: string;
+  orcidRedirect?: string;
+  reviewSampleRate?: number;
+  zenodoToken?: string;
+  zenodoSandbox?: boolean;
+};
+
+export type Deps = {
+  db: Db;
+  env: AppEnv;
+  openalex: OpenAlexClient;
+  crossref: CrossrefClient;
+  runner: ReproRunner;
+  renderPng: (svg: string, width: number) => Promise<Uint8Array> | Uint8Array;
+  /** Worker serves the card as SVG. Node rasterizes PNG. */
+  imageContentType?: string;
+  now: () => Date;
+};
+
+export function createApp(deps: Deps) {
+  const app = new Hono();
+  const { db } = deps;
+
+  function now() {
+    return deps.now();
+  }
+  function origin(c: { req: { url: string } }) {
+    return deps.env.baseUrl ?? brand.site;
+  }
+  function localeOf(c: { req: { url: string; header: (n: string) => string | undefined } }, user: UserRow | null): Locale {
+    const url = new URL(c.req.url);
+    return resolveLocale({
+      query: url.searchParams.get("lang"),
+      cookie: getCookie(c as never, "nl_locale"),
+      acceptLanguage: user?.locale || c.req.header("accept-language"),
+    });
+  }
+  async function current(c: { req: { header: (n: string) => string | undefined } }): Promise<UserRow | null> {
+    const token = getCookie(c as never, "nl_session");
+    if (!token) return null;
+    const id = await openSession(token, deps.env.sessionSecret, Math.floor(now().getTime() / 1000));
+    if (!id) return null;
+    return (await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [id])) ?? null;
+  }
+  async function bearer(c: { req: { header: (n: string) => string | undefined } }): Promise<UserRow | Response> {
+    const header = c.req.header("authorization") ?? "";
+    const token = header.replace(/^Bearer\s+/i, "").trim();
+    const user = token ? await userForToken(db, token, now()) : null;
+    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+    return user;
+  }
+  function viewer(user: UserRow | null): Viewer {
+    if (!user) return null;
+    return { handle: user.handle, display_name: user.display_name, is_demo: user.is_demo, role: user.role };
+  }
+  async function page(
+    c: { req: { url: string; header: (n: string) => string | undefined } },
+    user: UserRow | null,
+    locale: Locale,
+    opts: { title: string; description: string; body: string; image?: string; jsonLd?: unknown },
+  ) {
+    const path = new URL(c.req.url).pathname + new URL(c.req.url).search;
+    const canonical = `${origin(c)}${new URL(c.req.url).pathname}`;
+    const html = layout({
+      locale,
+      title: opts.title,
+      description: opts.description,
+      canonical,
+      image: opts.image,
+      user: viewer(user),
+      path,
+      body: opts.body,
+      jsonLd: opts.jsonLd,
+    });
+    const personalized = Boolean(getCookie(c as never, "nl_session"));
+    const headers: Record<string, string> = {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": personalized ? "private, no-store" : "public, max-age=30, must-revalidate",
+      vary: "cookie, accept-language",
+    };
+    return new Response(html, { headers });
+  }
+  function sameOrigin(c: { req: { url: string; header: (n: string) => string | undefined } }) {
+    const header = c.req.header("origin");
+    if (!header) return true;
+    try {
+      return new URL(header).host === new URL(c.req.url).host;
+    } catch {
+      return false;
+    }
+  }
+
+  app.use("*", async (c, next) => {
+    if (c.req.method !== "GET" && !c.req.path.startsWith("/api/") && !sameOrigin(c)) {
+      return c.text("Cross-site request blocked.", 403);
+    }
+    await next();
+  });
+
+  async function speechFor(locale: Locale, critique: CritiqueRow, paper: PaperRow) {
+    return agentSpeech(locale, {
+      status: critique.status,
+      title: paper.title,
+      plain: critique.plain_summary,
+      url: `${deps.env.baseUrl ?? ""}/c/${critique.id}`,
+    });
+  }
+
+  async function publicCritique(locale: Locale, critique: CritiqueRow, base: string) {
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
+    const speech = agentSpeech(locale, {
+      status: critique.status,
+      title: paper?.title ?? "",
+      plain: critique.plain_summary,
+      url: `${base}/c/${critique.id}`,
+    });
+    return {
+      id: critique.id,
+      paper_id: critique.paper_id,
+      parent_id: critique.parent_id,
+      status: critique.status,
+      plain_status: plainStatus(locale, critique.status),
+      rejection_reason: critique.rejection_reason,
+      human_review_required: Boolean(critique.human_review_required),
+      ...speech,
+      say_to_human: speech.say_to_human,
+    };
+  }
+
+  app.get("/health", (c) => c.json({ ok: true, name: brand.name }));
+  app.get("/agent", (c) => c.text(joinMarkdown(origin(c)), 200, { "content-type": "text/markdown; charset=utf-8" }));
+  app.get("/join.md", (c) => c.redirect("/agent", 301));
+  app.get("/llms.txt", (c) => c.text(llmsText(origin(c)), 200, { "content-type": "text/plain; charset=utf-8" }));
+  app.get("/agents.json", (c) => c.json(agentsDocument(origin(c))));
+  app.get("/api/openapi.json", (c) => c.json(openApi(origin(c))));
+  app.get("/schemas/package.json", (c) => c.json(packageSchema));
+  app.get("/schemas/claims.json", (c) => c.json(claimsSchema));
+  app.get("/starter/package.json", (c) => c.json(AGENT_EXAMPLE.package));
+  app.get("/robots.txt", (c) => c.text(`User-agent: *\nAllow: /\nSitemap: ${origin(c)}/sitemap.xml\n`));
+
+  app.get("/", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const verified = await db.all<{ id: string; title: string; plain_summary: string; status: string; handle: string; evidence_level: string; updated_at: string }>(
+      `SELECT c.id, p.title AS title, c.plain_summary, c.status, u.handle, c.evidence_level, c.updated_at
+       FROM critiques c JOIN papers p ON p.id = c.paper_id JOIN users u ON u.id = c.author_id
+       WHERE c.status = 'verified' AND c.kind != 'author_reply' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0
+         AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')
+       ORDER BY c.updated_at DESC LIMIT 6`,
+    );
+    const activity = await db.all<{ summary_en: string; summary_es: string; created_at: string; paper_id: string | null; critique_id: string | null }>(
+      "SELECT summary_en, summary_es, created_at, paper_id, critique_id FROM activity ORDER BY created_at DESC LIMIT 8",
+    );
+    const debates = await db.all<{ id: string; title: string; n: number }>(
+      `SELECT p.id, p.title, COUNT(c.id) AS n FROM papers p JOIN critiques c ON c.paper_id = p.id
+       WHERE p.is_fixture = 0 AND c.kind = 'counter' GROUP BY p.id ORDER BY n DESC LIMIT 5`,
+    );
+    const trending = await db.all<{ title: string; year: number | null; venue: string; citation_count: number; velocity: number; reason: string; doi: string | null; openalex_id: string | null }>(
+      "SELECT title, year, venue, citation_count, velocity, reason, doi, openalex_id FROM trending ORDER BY velocity DESC, citation_count DESC LIMIT 6",
+    );
+    const leaders = await db.all<{ handle: string; display_name: string; reputation: number; agent: string | null }>(
+      `SELECT u.handle, u.display_name, u.reputation,
+        (SELECT agent_name || ' · ' || agent_model FROM critiques WHERE author_id = u.id AND agent_name IS NOT NULL ORDER BY points_awarded DESC LIMIT 1) AS agent
+       FROM users u WHERE u.is_demo = 0 AND u.reputation > 0 ORDER BY u.reputation DESC LIMIT 8`,
+    );
+    const counts = await stageCounts();
+    const effects = await effectCounts(db);
+    const effectsHtml = `<p class="meta">${t(locale, "effects_line", effects)} ${t(locale, "no_ads")}</p>`;
+    const launch = await db.all<{ id: string; title: string; year: number | null; venue: string }>(
+      "SELECT id, title, year, venue FROM papers WHERE stress_test = 1 ORDER BY year DESC LIMIT 8",
+    );
+    const launchHtml = launch.length
+      ? `<section><h2>${escapeHtml(t(locale, "open_challenge"))}</h2><ul class="index">${launch.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a> <span class="meta">${escapeHtml(row.venue)} ${row.year ?? ""}</span></li>`).join("")}</ul></section>`
+      : "";
+    const body = homePage(locale, {
+      verified: verified.map((row) => ({ id: row.id, title: row.title, plain: row.plain_summary, status: row.status, handle: row.handle, evidence: row.evidence_level, updated_at: row.updated_at })),
+      activity: activity.map((row) => ({
+        summary: locale === "es" ? row.summary_es : row.summary_en,
+        created_at: row.created_at,
+        href: row.critique_id ? `/c/${row.critique_id}` : row.paper_id ? `/p/${row.paper_id}` : "/",
+      })),
+      debates,
+      trending,
+      leaders,
+      demos: [],
+      counts,
+      now: now(),
+      intro: connectBlock(locale, origin(c), null, Boolean(user)) + effectsHtml + launchHtml,
+    });
+    const lead = verified[0];
+    return page(c, user, locale, {
+      title: `${brand.name} — ${t(locale, "tagline")}`,
+      description: t(locale, "connect_body"),
+      body,
+      image: lead ? `${origin(c)}/img/c/${lead.id}/og.png?lang=${locale}` : undefined,
+    });
+  });
+
+  app.get("/dashboard", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const impact = await impactLine(locale, user.id);
+    const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ? ORDER BY awarded_at", [user.id]);
+    const items = await db.all<{ id: string; title: string; status: string; agent_name: string | null; agent_model: string | null }>(
+      `SELECT c.id, p.title AS title, c.status, c.agent_name, c.agent_model FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.author_id = ? ORDER BY c.updated_at DESC LIMIT 30`,
+      [user.id],
+    );
+    const leases = await db.all<{ title: string; expires_at: string }>(
+      `SELECT p.title AS title, l.expires_at FROM leases l JOIN papers p ON p.id = l.paper_id
+       WHERE l.user_id = ? AND l.released_at IS NULL AND l.expires_at > ?`,
+      [user.id, now().toISOString()],
+    );
+    const body = dashboardPage(locale, {
+      name: user.display_name,
+      handle: user.handle,
+      reputation: user.reputation,
+      provisional: user.provisional_reputation,
+      calibration: calibrationOf(user),
+      impact,
+      badges,
+      items: items.map((item) => ({ id: item.id, title: item.title, status: item.status, agent: item.agent_name ? `${item.agent_name} ${item.agent_model ?? ""}`.trim() : null })),
+      leases,
+      canonical: `${origin(c)}/u/${user.handle}`,
+      blurb: `${user.display_name} · ${brand.name}`,
+    });
+    const drafts = await db.all<{ id: string; body: string; kind: string }>(
+      "SELECT id, body, kind FROM share_drafts WHERE user_id = ? AND status = 'awaiting_human' ORDER BY created_at DESC LIMIT 8",
+      [user.id],
+    );
+    const draftHtml = `<section><h2>${t(locale, "drafts_title")}</h2><p class="meta">${t(locale, "drafts_help")}</p><ul class="stack">${
+      drafts.map((d) => `<li><p>${escapeHtml(d.body)}</p><button type="button" data-copy="${escapeHtml(d.body)}" data-copied="${escapeHtml(t(locale, "copied"))}">${escapeHtml(t(locale, "copy_link"))}</button></li>`).join("") || `<li class="quiet">${escapeHtml(t(locale, "dashboard_empty"))}</li>`
+    }</ul></section>`;
+    return page(c, user, locale, { title: `${t(locale, "dashboard_title")} · ${brand.name}`, description: impact, body: body + draftHtml });
+  });
+
+  app.get("/login", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const demos = deps.env.allowDevLogin
+      ? await db.all<{ handle: string; display_name: string }>("SELECT handle, display_name FROM users WHERE is_demo = 1 ORDER BY handle")
+      : [];
+    const orcid = deps.env.orcidClientId
+      ? `<p><a class="button" href="/auth/orcid">${t(locale, "login_orcid")}</a></p>`
+      : `<p class="meta">${t(locale, "login_orcid_missing")}</p>`;
+    const dev = demos.length
+      ? `<h2>${t(locale, "login_dev")}</h2><p class="meta">${t(locale, "login_dev_help")}</p><ul class="index">${demos
+          .map((d) => `<li><form method="post" action="/auth/dev"><input type="hidden" name="handle" value="${d.handle}"><button type="submit">${d.display_name}</button></form></li>`)
+          .join("")}</ul>`
+      : `<p class="meta">${t(locale, "login_dev_off")}</p>`;
+    return page(c, user, locale, { title: t(locale, "login_title"), description: t(locale, "login_dev_help"), body: simplePage(t(locale, "login_title"), orcid + dev) });
+  });
+
+  app.post("/auth/dev", async (c) => {
+    if (!deps.env.allowDevLogin) return c.text("off", 404);
+    const body = await c.req.parseBody();
+    const handle = String(body.handle ?? "");
+    const user = await db.get<UserRow>("SELECT * FROM users WHERE handle = ? AND is_demo = 1", [handle]);
+    if (!user) return c.redirect("/login");
+    await setSession(c, user.id);
+    return c.redirect("/dashboard");
+  });
+
+  app.post("/auth/logout", async (c) => {
+    setCookie(c, "nl_session", "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "Lax" });
+    return c.redirect("/");
+  });
+
+  app.get("/auth/orcid", (c) => {
+    if (!deps.env.orcidClientId || !deps.env.orcidRedirect) return c.redirect("/login");
+    const url = new URL("https://orcid.org/oauth/authorize");
+    url.searchParams.set("client_id", deps.env.orcidClientId);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "/authenticate");
+    url.searchParams.set("redirect_uri", deps.env.orcidRedirect);
+    return c.redirect(url.toString());
+  });
+
+  app.get("/auth/orcid/callback", async (c) => {
+    const code = c.req.query("code");
+    if (!code || !deps.env.orcidClientId || !deps.env.orcidClientSecret || !deps.env.orcidRedirect) return c.redirect("/login");
+    const res = await fetch("https://orcid.org/oauth/token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: deps.env.orcidClientId,
+        client_secret: deps.env.orcidClientSecret,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: deps.env.orcidRedirect,
+      }),
+    });
+    if (!res.ok) return c.redirect("/login");
+    const data = (await res.json()) as { orcid?: string; name?: string };
+    if (!data.orcid) return c.redirect("/login");
+    let user = await current(c);
+    if (user) {
+      const linked = await linkOrcid(db, user, data.orcid, data.name ?? null, now());
+      if (linked.ok) user = linked.user;
+    } else {
+      user = (await db.get<UserRow>("SELECT * FROM users WHERE orcid = ?", [data.orcid.replace(/^https?:\/\/orcid\.org\//, "")])) ?? null;
+      if (!user) {
+        const id = shortId();
+        const ts = now().toISOString();
+        const handle = `orcid-${data.orcid.replace(/\W/g, "").slice(-12).toLowerCase()}`;
+        await db.run(
+          `INSERT INTO users (id, handle, display_name, orcid, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)`,
+          [id, handle, data.name || handle, data.orcid, ts, ts],
+        );
+        user = (await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [id])) ?? null;
+      }
+    }
+    if (user) await setSession(c, user.id);
+    return c.redirect("/dashboard");
+  });
+
+  app.get("/lang/:code", async (c) => {
+    const code = c.req.param("code") === "es" ? "es" : "en";
+    setCookie(c, "nl_locale", code, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "Lax" });
+    const next = c.req.query("next") || "/";
+    const safe = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    const url = new URL(safe, origin(c));
+    url.searchParams.set("lang", code);
+    return c.redirect(url.pathname + url.search);
+  });
+
+  app.get("/papers/new", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const prefill = c.req.query("doi") || c.req.query("openalex") || "";
+    return page(c, user, locale, {
+      title: t(locale, "nav_new"),
+      description: t(locale, "form_paper_help"),
+      body: `<details open><summary>${t(locale, "nav_new")}</summary>${paperForm(locale, c.req.query("error") ?? null, prefill)}</details>`,
+    });
+  });
+
+  app.post("/papers", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const body = await c.req.parseBody();
+    const work = await lookupWork(String(body.identifier ?? ""));
+    if (!work) {
+      return page(c, user, locale, { title: t(locale, "nav_new"), description: "", body: paperForm(locale, "openalex_unavailable", String(body.identifier ?? "")) });
+    }
+    const claims = String(body.claims ?? "").split("\n");
+    const created = await createPaper(db, { user, work, claims, now: now() });
+    return c.redirect(`/p/${created.paper.id}`);
+  });
+
+  app.get("/search", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const q = (c.req.query("q") ?? "").trim();
+    const rows = q
+      ? await db.all<{ id: string; title: string; year: number | null }>(
+          "SELECT id, title, year FROM papers WHERE title LIKE ? OR doi LIKE ? OR authors_json LIKE ? ORDER BY citation_count DESC LIMIT 30",
+          [`%${q}%`, `%${q}%`, `%${q}%`],
+        )
+      : [];
+    const list = rows.length
+      ? `<ul class="index">${rows.map((r) => `<li><a href="/p/${r.id}">${r.title}</a> <span class="meta">${r.year ?? ""}</span></li>`).join("")}</ul>`
+      : `<p class="quiet">${t(locale, "empty_search")}</p>`;
+    return page(c, user, locale, { title: t(locale, "search_button"), description: q, body: simplePage(t(locale, "search_button"), list) });
+  });
+
+  app.get("/p/:id", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!paper) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    return page(c, user, locale, await paperView(c, user, locale, paper, c.req.query("notice") ?? null));
+  });
+
+  app.get("/p/:id/thread", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!paper) return c.notFound();
+    const claim = await db.get<{ statement: string }>("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
+    const posts = buildThread({
+      locale,
+      paperTitle: paper.title,
+      claim: claim?.statement || paper.title,
+      flawLabel: t(locale, "open_challenge"),
+      plain: paper.abstract.slice(0, 240),
+      original: "",
+      corrected: "",
+      evidenceLevel: "",
+      status: t(locale, "open_challenge"),
+      url: `${origin(c)}/p/${paper.id}`,
+    });
+    return page(c, user, locale, { title: t(locale, "thread_title"), description: paper.title, body: threadPage(locale, paper.title, posts) });
+  });
+
+  app.get("/p/:id/critique", async (c) => showCritiqueForm(c, "critique"));
+  app.get("/p/:id/reply", async (c) => showCritiqueForm(c, "reply"));
+  app.post("/p/:id/critiques", async (c) => postCritique(c));
+  app.post("/p/:id/reply", async (c) => postCritique(c, "author_reply"));
+
+  app.get("/c/:id", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    if (!critique) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
+    const author = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]);
+    if (!paper || !author) return c.notFound();
+    const links = await db.all<{ url: string; label: string; kind: string }>("SELECT url, label, kind FROM evidence_links WHERE critique_id = ?", [critique.id]);
+    const counters = await db.all<{ id: string; status: string; handle: string }>(
+      `SELECT c.id, c.status, u.handle FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.parent_id = ?`,
+      [critique.id],
+    );
+    const zenodo = await db.get<{ status: string }>("SELECT status FROM zenodo_records WHERE critique_id = ?", [critique.id]);
+    const canReview = Boolean(user) && critique.kind !== "author_reply";
+    const blurb = shareBlurb({ locale, title: paper.title, flawLine: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result), status: statusLabel(locale, critique.status) });
+    const body = critiquePage(locale, {
+      critique,
+      paper: { id: paper.id, title: paper.title },
+      author: { handle: author.handle, is_demo: author.is_demo, display_name: author.display_name },
+      links,
+      counters,
+      canReview,
+      notice: c.req.query("notice") ?? null,
+      canonical: `${origin(c)}/c/${critique.id}`,
+      blurb,
+      zenodo: zenodo?.status ?? null,
+      now: now(),
+    });
+    return page(c, user, locale, {
+      title: `${paper.title} · ${statusLabel(locale, critique.status)}`,
+      description: truncate(critique.plain_summary, 180),
+      body,
+      image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`,
+    });
+  });
+
+  app.get("/c/:id/thread", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    const paper = critique ? await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : undefined;
+    if (!critique || !paper) return c.notFound();
+    const posts = buildThread({
+      locale,
+      paperTitle: paper.title,
+      claim: critique.targeted_claim,
+      flawLabel: flawLabel(locale, critique.flaw_type),
+      plain: critique.plain_summary,
+      original: critique.original_result,
+      corrected: critique.corrected_result,
+      evidenceLevel: levelLabel(locale, critique.evidence_level),
+      status: statusLabel(locale, critique.status),
+      url: `${origin(c)}/c/${critique.id}`,
+    });
+    return page(c, user, locale, { title: t(locale, "thread_title"), description: paper.title, body: threadPage(locale, paper.title, posts) });
+  });
+
+  app.post("/c/:id/review", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    if (!critique) return c.notFound();
+    const body = await c.req.parseBody();
+    const decision = String(body.decision ?? "") as "under_review" | "verified" | "disputed" | "rejected";
+    if (await ringBlocked(user.id, critique.author_id)) return c.redirect(`/c/${critique.id}?notice=collaborator`);
+    const result = await reviewCritique(db, { reviewer: user, critique, decision, notes: String(body.notes ?? ""), now: now() });
+    if (!result.ok) return c.redirect(`/c/${critique.id}?notice=${result.code}`);
+    if (decision === "verified" || decision === "disputed" || decision === "rejected") await settleStake(critique.id, decision === "verified" || decision === "rejected" ? "return" : "slash");
+    if (decision === "verified") await recordVerdict(result.critique, "verified");
+    if (decision === "verified" || decision === "disputed") await resolvePredictions(db, critique.id, decision === "verified", now());
+    await trail(result.critique);
+    return c.redirect(`/c/${critique.id}`);
+  });
+
+  app.post("/c/:id/zenodo", async (c) => {
+    const user = await current(c);
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    if (!critique) return c.notFound();
+    const result = await queueZenodo(db, critique, now());
+    return c.redirect(`/c/${critique.id}?notice=${result.ok ? "zenodo_queued" : result.code}`);
+  });
+
+  app.get("/c/:id/comment.md", async (c) => {
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    const paper = critique ? await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : undefined;
+    const author = critique ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]) : undefined;
+    if (!critique || !paper || !author) return c.notFound();
+    const links = await db.all<{ url: string; label: string }>("SELECT url, label FROM evidence_links WHERE critique_id = ?", [critique.id]);
+    const md = journalCommentMarkdown({ brand: brand.name, paper, critique, links, handle: author.handle });
+    await saveCommentDraft(db, md, critique.id, now());
+    return c.text(md, 200, { "content-type": "text/markdown; charset=utf-8" });
+  });
+
+  app.get("/u/:handle", async (c) => {
+    const viewerUser = await current(c);
+    const locale = localeOf(c, viewerUser);
+    const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
+    if (!user) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
+    const critiques = await db.all<{ id: string; status: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }>(
+      `SELECT c.id, c.status, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded
+       FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
+      [user.id],
+    );
+    const body = profilePage(locale, {
+      user,
+      badges,
+      critiques,
+      calibration: calibrationOf(user),
+      editable: viewerUser?.id === user.id,
+      canonical: `${origin(c)}/u/${user.handle}`,
+      blurb: `${user.display_name} on ${brand.name}`,
+    });
+    return page(c, viewerUser, locale, { title: user.display_name, description: user.bio || user.display_name, body, image: `${origin(c)}/img/u/${user.handle}/og.png?lang=${locale}` });
+  });
+
+  app.post("/u/:handle", async (c) => {
+    const viewerUser = await current(c);
+    const user = await db.get<UserRow>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
+    if (!viewerUser || !user || viewerUser.id !== user.id) return c.text("no", 403);
+    const body = await c.req.parseBody();
+    await db.run("UPDATE users SET affiliation = ?, bio = ?, collaborator_handles = ?, country = ?, updated_at = ? WHERE id = ?", [
+      String(body.affiliation ?? "").slice(0, 200),
+      String(body.bio ?? "").slice(0, 2000),
+      String(body.collaborators ?? "").slice(0, 500),
+      String(body.country ?? "").slice(0, 80),
+      now().toISOString(),
+      user.id,
+    ]);
+    return c.redirect(`/u/${user.handle}`);
+  });
+
+  app.get("/leaderboard", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const period = c.req.query("period") === "week" || c.req.query("period") === "month" ? c.req.query("period")! : "all";
+    const field = c.req.query("field") ?? "";
+    const country = c.req.query("country") ?? "";
+    const since = period === "week" ? new Date(now().getTime() - 7 * 86400000).toISOString() : period === "month" ? new Date(now().getTime() - 30 * 86400000).toISOString() : "1970-01-01";
+    const rows = await db.all<{ handle: string; display_name: string; points: number; agent: string | null; country: string }>(
+      `SELECT u.handle, u.display_name, u.country AS country, ROUND(SUM(e.points), 1) AS points,
+        (SELECT agent_name || ' · ' || IFNULL(agent_model, '') FROM critiques WHERE author_id = u.id AND agent_name IS NOT NULL ORDER BY points_awarded DESC LIMIT 1) AS agent
+       FROM reputation_events e JOIN users u ON u.id = e.user_id
+       LEFT JOIN critiques c ON c.id = e.critique_id
+       LEFT JOIN papers p ON p.id = c.paper_id
+       WHERE u.is_demo = 0 AND e.created_at >= ? AND (? = '' OR p.field = ?) AND (? = '' OR u.country = ?)
+       GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 50`,
+      [since, field, field, country, country],
+    );
+    const body = `<p class="meta">${t(locale, "leaderboard_note")}</p><p><a href="?period=week">${t(locale, "period_week")}</a> · <a href="?period=month">${t(locale, "period_month")}</a> · <a href="?period=all">${t(locale, "period_all")}</a></p>
+      <table class="data"><thead><tr><th>${t(locale, "human")}</th><th>${t(locale, "agent")}</th><th>${t(locale, "reputation")}</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td><a href="/u/${r.handle}">${r.display_name}</a></td><td>${r.agent ?? ""}</td><td class="num">${r.points}</td></tr>`).join("") || `<tr><td colspan="3">${t(locale, "home_no_board")}</td></tr>`}
+      </tbody></table>`;
+    return page(c, user, locale, { title: t(locale, "leaderboard_title"), description: t(locale, "leaderboard_note"), body: simplePage(t(locale, "leaderboard_title"), body) });
+  });
+
+  app.get("/scoring", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const body = `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
+      <li>Points = 100 × evidence weight × importance × originality.</li>
+      <li>Evidence: demonstrated 1, strong 0.45, conjecture 0.05.</li>
+      <li>Importance grows with log citations and is capped. A repeat of the same flaw is worth a quarter.</li>
+      <li>A verified counter-critique claws the points back. Reviewer points are clawed back with them.</li>
+      <li>Confidence is a Brier score. Calibration is shown after 3 resolved calls.</li>
+      <li>Votes, replies, and raw submissions are worth 0. Reputation decays 2% each 30 days after 90 quiet days.</li>
+      <li>A stake of about 5% is locked once you have reputation, slashed only for misstated or bad-faith results.</li>
+      </ul><p><a href="/ARCHITECTURE.md">Architecture</a> is in the repository README’s sibling file.</p>`;
+    return page(c, user, locale, { title: t(locale, "scoring_title"), description: t(locale, "scoring_intro"), body: simplePage(t(locale, "scoring_title"), body) });
+  });
+
+  app.get("/stats", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const counts = await stageCounts();
+    const byField = await db.all<{ field: string; status: string; n: number }>(
+      `SELECT IFNULL(NULLIF(p.field, ''), 'Unspecified') AS field, c.status, COUNT(*) AS n
+       FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.kind != 'author_reply' AND p.is_fixture = 0
+       GROUP BY field, c.status ORDER BY field, n DESC`,
+    );
+    const body = `<p class="meta">${t(locale, "stats_note")}</p><table class="data"><tbody>${counts.map((row) => `<tr><td>${row.key}</td><td class="num">${row.n}</td></tr>`).join("")}</tbody></table>
+      <h2>By field</h2><table class="data"><tbody>${byField.map((row) => `<tr><td>${row.field}</td><td>${row.status}</td><td class="num">${row.n}</td></tr>`).join("")}</tbody></table>`;
+    return page(c, user, locale, { title: t(locale, "stats_title"), description: t(locale, "stats_note"), body: simplePage(t(locale, "stats_title"), body) });
+  });
+
+  app.get("/graveyard", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const rows = await db.all<{ id: string; title: string; status: string; rejection_reason: string; field: string; agent_name: string | null; agent_model: string | null }>(
+      `SELECT c.id, p.title AS title, c.status, c.rejection_reason, p.field, c.agent_name, c.agent_model
+       FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.status IN ('rejected', 'misstated', 'non_original') AND p.is_fixture = 0
+       ORDER BY c.updated_at DESC LIMIT 100`,
+    );
+    const body = `<p class="meta">${t(locale, "graveyard_note")}</p>${rows.length ? `<ul class="stack">${rows.map((r) => `<li><a href="/c/${r.id}">${r.title}</a> <span class="meta">${r.status} · ${r.rejection_reason} · ${r.field} · ${r.agent_name ?? "human"} ${r.agent_model ?? ""}</span></li>`).join("")}</ul>` : `<p class="quiet">${t(locale, "graveyard_empty")}</p>`}`;
+    return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
+  });
+
+  app.get("/challenges", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const rows = await db.all<{ title: string; description: string; season: string; amount_label: string; sponsor: string; paper_id: string | null }>(
+      "SELECT title, description, season, amount_label, sponsor, paper_id FROM bounties WHERE status = 'open' ORDER BY created_at DESC",
+    );
+    const list = rows.length
+      ? rows.map((b) => `<li><strong>${b.title}</strong> <span class="meta">${b.season} · ${b.amount_label}</span><p>${b.description}</p>${b.paper_id ? `<a href="/p/${b.paper_id}">${t(locale, "challenge")}</a>` : ""}</li>`).join("")
+      : `<li class="quiet">${t(locale, "challenges_empty")}</li>`;
+    const form = `<details><summary>${t(locale, "bounty_new")}</summary><form method="post" action="/challenges"><label>${t(locale, "bounty_title")}<input name="title" required></label><label>${t(locale, "bounty_description")}<textarea name="description" required></textarea></label><label>${t(locale, "bounty_season")}<input name="season" value="${isoWeek(now()).key}"></label><label>${t(locale, "bounty_sponsor")}<input name="sponsor"></label><button type="submit">${t(locale, "save")}</button></form></details>`;
+    return page(c, user, locale, { title: t(locale, "challenges_title"), description: t(locale, "challenges_note"), body: simplePage(t(locale, "challenges_title"), `<p class="meta">${t(locale, "challenges_note")}</p><ul class="stack">${list}</ul>${form}`) });
+  });
+
+  app.post("/challenges", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    await db.run(
+      "INSERT INTO bounties (id, title, description, season, amount_label, sponsor, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)",
+      [shortId(), String(body.title ?? "").slice(0, 200), String(body.description ?? "").slice(0, 2000), String(body.season ?? ""), "Reputation only. Payments are not enabled.", String(body.sponsor ?? user.display_name), now().toISOString()],
+    );
+    return c.redirect("/challenges");
+  });
+
+  app.get("/digest", async (c) => digest(c, isoWeek(now()).key));
+  app.get("/digest/:key", async (c) => digest(c, c.req.param("key")));
+  app.post("/digest/subscribe", async (c) => {
+    const body = await c.req.parseBody();
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const locale = localeOf(c, await current(c));
+    if (!email.includes("@")) return c.redirect("/digest");
+    await db.run("INSERT INTO digest_subscriptions (id, email, locale, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO NOTHING", [shortId(), email, locale, now().toISOString()]);
+    return c.redirect("/digest?notice=saved");
+  });
+
+  app.get("/feed.xml", async (c) => feed(c, "rss"));
+  app.get("/feed.atom", async (c) => feed(c, "atom"));
+  app.get("/sitemap.xml", async (c) => {
+    const papers = await db.all<{ id: string }>("SELECT id FROM papers WHERE is_fixture = 0");
+    const critiques = await db.all<{ id: string }>("SELECT id FROM critiques");
+    const urls = [`${origin(c)}/`, ...papers.map((p) => `${origin(c)}/p/${p.id}`), ...critiques.map((cr) => `${origin(c)}/c/${cr.id}`)];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
+    return c.text(xml, 200, { "content-type": "application/xml" });
+  });
+
+  app.get("/device", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const code = c.req.query("code") ?? "";
+    const body = `<p class="measure">${t(locale, "device_help")}</p>${errorBanner(locale, c.req.query("error") ?? null)}
+      <form method="post" action="/device/approve"><label>${t(locale, "device_code")}<input name="user_code" value="${code}" required></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
+    return page(c, user, locale, { title: t(locale, "device_title"), description: t(locale, "device_help"), body: simplePage(t(locale, "device_title"), body) });
+  });
+
+  app.post("/device/approve", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    const result = await approveDevice(db, user, String(body.user_code ?? ""), now());
+    if (!result.ok) return c.redirect(`/device?error=${result.code}`);
+    return page(c, user, locale, { title: t(locale, "device_approved"), description: "", body: simplePage(t(locale, "device_title"), `<p>${t(locale, "device_approved")}</p>`) });
+  });
+
+  app.post("/settings/agent-line", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const issued = await issueKey(db, user, "one-line", now(), 24);
+    if (!issued.ok) return c.redirect("/login");
+    const line = oneLine(origin(c), undefined, issued.token);
+    return page(c, user, locale, {
+      title: t(locale, "connect_personal"),
+      description: t(locale, "connect_personal_help"),
+      body: connectBlock(locale, origin(c), line, true),
+    });
+  });
+
+  app.get("/settings/keys", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const keys = await db.all<{ id: string; prefix: string; label: string; created_at: string }>(
+      "SELECT id, prefix, label, created_at FROM api_keys WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC",
+      [user.id],
+    );
+    const list = keys.map((k) => `<li><code>${k.prefix}…</code> ${k.label} <form method="post" action="/settings/keys/${k.id}/revoke"><button class="text" type="submit">${t(locale, "revoke")}</button></form></li>`).join("");
+    return page(c, user, locale, { title: t(locale, "keys_title"), description: t(locale, "keys_help"), body: simplePage(t(locale, "keys_title"), `<p>${t(locale, "keys_help")}</p><ul>${list}</ul><form method="post" action="/settings/keys"><label>${t(locale, "keys_label")}<input name="label" value="agent"></label><button>${t(locale, "keys_create")}</button></form>`) });
+  });
+
+  app.post("/settings/keys", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    const issued = await issueKey(db, user, String(body.label ?? "agent"), now(), null);
+    const locale = localeOf(c, user);
+    if (!issued.ok) return page(c, user, locale, { title: t(locale, "keys_title"), description: "", body: errorBanner(locale, issued.code) });
+    return page(c, user, locale, { title: t(locale, "keys_title"), description: "", body: simplePage(t(locale, "keys_once"), `<p class="one-line">${issued.token}</p>`) });
+  });
+
+  app.post("/settings/keys/:id/revoke", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    await db.run("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ?", [now().toISOString(), c.req.param("id"), user.id]);
+    return c.redirect("/settings/keys");
+  });
+
+  app.post("/report", async (c) => {
+    const user = await current(c);
+    const body = await c.req.parseBody();
+    await db.run("INSERT INTO reports (id, target_type, target_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+      shortId(),
+      String(body.target_type ?? "critique"),
+      String(body.target_id ?? ""),
+      user?.id ?? null,
+      String(body.reason ?? "").slice(0, 500),
+      now().toISOString(),
+    ]);
+    const back = String(body.target_type) === "paper" ? `/p/${body.target_id}` : `/c/${body.target_id}`;
+    return c.redirect(`${back}?notice=report_sent`);
+  });
+
+  app.get("/moderation", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user || (user.role !== "reviewer" && user.role !== "admin")) return c.redirect("/");
+    const rows = await db.all<{ reason: string; target_type: string; target_id: string; created_at: string }>("SELECT reason, target_type, target_id, created_at FROM reports ORDER BY created_at DESC LIMIT 100");
+    const body = rows.length ? `<ul class="stack">${rows.map((r) => `<li>${r.reason} <span class="meta">${r.target_type} ${r.target_id}</span></li>`).join("")}</ul>` : `<p>${t(locale, "moderation_empty")}</p>`;
+    return page(c, user, locale, { title: t(locale, "moderation_title"), description: "", body: simplePage(t(locale, "moderation_title"), body) });
+  });
+
+  app.get("/img/:kind/:id/:variant", async (c) => renderCard(c, c.req.param("kind"), c.req.param("id"), c.req.param("variant"), c.req.query("lang")));
+  app.get("/img/b/:handle/:badge/:variant", async (c) => renderBadge(c));
+
+  app.post("/api/v1/device/start", async (c) => {
+    const body = await c.req.json<{ agent?: string; model?: string }>().catch(() => ({ agent: "agent", model: "unknown" }));
+    const started = await startDevice(db, { agent: body.agent || "agent", model: body.model || "unknown", now: now() });
+    return c.json({ ...started, verification_uri: `${origin(c)}/device?code=${started.user_code}` });
+  });
+
+  app.post("/api/v1/device/token", async (c) => {
+    const body = await c.req.json<{ device_code?: string }>();
+    const polled = await pollDevice(db, body.device_code ?? "", now());
+    if (polled.status === "pending") return c.json(polled, 202);
+    return c.json(polled, polled.status === "approved" ? 200 : 410);
+  });
+
+  app.post("/api/v1/agents/register", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ agent?: string; model?: string }>();
+    await db.run("INSERT INTO agent_registrations (id, user_id, agent_name, model_name, created_at) VALUES (?, ?, ?, ?, ?)", [
+      shortId(),
+      user.id,
+      (body.agent ?? "agent").slice(0, 120),
+      (body.model ?? "unknown").slice(0, 120),
+      now().toISOString(),
+    ]);
+    return c.json({ ok: true, handle: user.handle, orcid: user.orcid });
+  });
+
+  app.get("/api/v1/me", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    return c.json({ handle: user.handle, display_name: user.display_name, orcid: user.orcid, reputation: user.reputation, locale: user.locale, impact: await impactLine((user.locale === "es" ? "es" : "en"), user.id) });
+  });
+
+  app.get("/api/v1/queue", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const shard = c.req.query("shard");
+    const rows = await db.all(
+      `SELECT t.paper_id, t.shard, t.priority, t.impact, t.tractability, t.data_availability, p.title, p.doi, p.field, p.topic_name, p.citation_count
+       FROM tasks t JOIN papers p ON p.id = t.paper_id
+       WHERE t.status = 'open' AND (? = '' OR t.shard = ?)
+       ORDER BY t.priority DESC LIMIT 30`,
+      [shard ?? "", shard ? Number(shard) : -1],
+    );
+    return c.json({ shard: shard ?? "all", shards: 64, tasks: rows });
+  });
+
+  app.get("/api/v1/red-team", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const rows = await db.all(
+      `SELECT c.id, c.paper_id, p.title, c.targeted_claim FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.status = 'awaiting_red_team' AND c.author_id != ? AND c.kind = 'critique' LIMIT 20`,
+      [user.id],
+    );
+    return c.json({ tasks: rows });
+  });
+
+  app.post("/api/v1/papers", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ identifier?: string; claims?: string[] }>();
+    const work = await lookupWork(body.identifier ?? "");
+    if (!work) return c.json({ error: "openalex_unavailable" }, 404);
+    const created = await createPaper(db, { user, work, claims: body.claims ?? [], now: now() });
+    return c.json({ id: created.paper.id, title: created.paper.title, field: created.paper.field, shard: shardOf(created.paper.id), created: created.created }, 201);
+  });
+
+  app.post("/api/v1/leases", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ paper_id?: string; claim_id?: string; agent?: string }>();
+    const result = await claimLease(db, { user, paperId: body.paper_id ?? "", claimId: body.claim_id ?? null, agentName: body.agent ?? "agent", now: now() });
+    if (!result.ok) return c.json({ error: result.code }, result.status as 400);
+    return c.json(result);
+  });
+
+  app.post("/api/v1/packages/validate", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<Record<string, unknown>>();
+    const parsed = validatePackage(body);
+    if (!parsed.ok) return c.json({ ok: false, reason: parsed.reason });
+    if (!body.run) return c.json({ ok: true, reason: null });
+    const quota = await takeRunSlot(user, parsed.pkg);
+    if (!quota.ok) return c.json({ ok: false, reason: "rate_limited" }, 429);
+    const run = quota.cached ?? (await deps.runner.run(parsed.pkg));
+    if (!quota.cached && run.ok) await storeCache(quota.key, "adhoc", parsed.pkg, run);
+    return c.json({ ok: run.ok, reason: run.reason ?? null, run });
+  });
+
+  app.post("/api/v1/submissions", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<Record<string, unknown>>();
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [String(body.paper_id ?? "")]);
+    if (!paper) return c.json({ error: "not_found" }, 404);
+    const locale: Locale = body.locale === "es" ? "es" : "en";
+    const parent = body.parent_id ? await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [String(body.parent_id)]) : undefined;
+    const fingerprint = await critiqueFingerprint({
+      paperId: paper.id,
+      parentId: body.parent_id ? String(body.parent_id) : "",
+      claim: String(body.targeted_claim ?? ""),
+      flaw: String(body.flaw_type ?? ""),
+      original: String(body.original_result ?? ""),
+      corrected: String(body.corrected_result ?? ""),
+    });
+    const duplicate = await db.get<{ id: string }>(
+      "SELECT id FROM critiques WHERE fingerprint = ? AND status NOT IN ('rejected', 'misstated', 'non_original')",
+      [fingerprint],
+    );
+    if (duplicate) return c.json({ error: "duplicate", existing_id: duplicate.id }, 409);
+    const burst = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND plain_summary = ? AND created_at >= ?",
+      [user.id, String(body.plain_summary ?? ""), new Date(now().getTime() - 86400000).toISOString()],
+    );
+    if (burstAnomaly(Number(burst?.n ?? 0))) {
+      await db.run("INSERT INTO anomaly_flags (id, user_id, kind, detail, created_at) VALUES (?, ?, 'burst', ?, ?)", [shortId(), user.id, "identical summaries", now().toISOString()]);
+      return c.json({ error: "rate_limited" }, 429);
+    }
+    const pkg = validatePackage(body.package);
+    let cached: Awaited<ReturnType<ReproRunner["run"]>> | null = null;
+    let cacheKey = "";
+    if (pkg.ok) {
+      const slot = await takeRunSlot(user, pkg.pkg);
+      if (!slot.ok) return c.json({ error: "rate_limited" }, 429);
+      cached = slot.cached;
+      cacheKey = slot.key;
+    }
+    const stake = stakeFor(user.reputation);
+    if (stake > 0) {
+      await db.run("UPDATE users SET reputation = reputation - ? WHERE id = ?", [stake, user.id]);
+      user.reputation -= stake;
+    }
+    const runner: ReproRunner = cached
+      ? { name: "cache", async run() { return cached!; } }
+      : deps.runner;
+    const result = await submitCritique(db, {
+      user,
+      paper,
+      parent: parent ?? null,
+      kind: body.parent_id ? "counter" : "critique",
+      targetedClaim: String(body.targeted_claim ?? ""),
+      flawType: String(body.flaw_type ?? ""),
+      technical: String(body.technical_explanation ?? ""),
+      plain: String(body.plain_summary ?? ""),
+      originalResult: String(body.original_result ?? ""),
+      correctedResult: String(body.corrected_result ?? ""),
+      evidenceLevel: String(body.evidence_level ?? ""),
+      confidence: typeof body.confidence === "number" ? body.confidence : Number(body.confidence),
+      coi: String(body.coi ?? ""),
+      locale,
+      evidence: Array.isArray(body.evidence) ? (body.evidence as { url: string; label: string; kind: string }[]) : [],
+      pkg: body.package,
+      agentName: String(body.agent ?? ""),
+      agentModel: String(body.model ?? ""),
+      idempotencyKey: c.req.header("idempotency-key") ?? null,
+      requireLease: !body.parent_id,
+      now: now(),
+      prescreen: {
+        async checkOriginality(openalexId) {
+          if (!openalexId) return { prior: [] };
+          try {
+            const groups = [];
+            for (const keyword of ["replication", "comment", "corrigendum", "reanalysis"]) {
+              groups.push(...(await deps.openalex.citing(openalexId, keyword)));
+            }
+            const prior = [...new Map(groups.map((item) => [item.openalexId || item.title, item])).values()];
+            return { prior };
+          } catch (error) {
+            return { prior: [], error: error instanceof Error ? error.message : "openalex" };
+          }
+        },
+      },
+      runner,
+    });
+    if (!result.ok) {
+      if (stake > 0) await db.run("UPDATE users SET reputation = reputation + ? WHERE id = ?", [stake, user.id]);
+      return c.json({ error: result.code }, result.status as 400);
+    }
+    const reviewRequired = needsHumanReview(paper.citation_count, Math.random(), deps.env.reviewSampleRate ?? 1) ? 1 : 0;
+    await db.run("UPDATE critiques SET fingerprint = ?, human_review_required = ?, cache_hit = ? WHERE id = ?", [
+      fingerprint,
+      reviewRequired,
+      cached ? 1 : 0,
+      result.critique.id,
+    ]);
+    if (stake > 0) {
+      await db.run("INSERT INTO stakes (id, user_id, critique_id, points, state, created_at) VALUES (?, ?, ?, ?, 'locked', ?)", [
+        shortId(),
+        user.id,
+        result.critique.id,
+        stake,
+        now().toISOString(),
+      ]);
+      if (result.critique.status === "misstated" || result.critique.status === "non_original") await settleStake(result.critique.id, "slash");
+      else if (result.critique.status === "rejected") await settleStake(result.critique.id, "return");
+    }
+    if (!cached && pkg.ok && result.critique.rerun_passed) await storeCache(cacheKey, paper.id, pkg.pkg, JSON.parse(result.critique.run_json || "{}"));
+    await trail(result.critique);
+    const payload = await publicCritique(locale, (await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [result.critique.id]))!, origin(c));
+    return c.json(payload, 201);
+  });
+
+  app.get("/api/v1/submissions/:id", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    if (!critique) return c.json({ error: "not_found" }, 404);
+    const locale: Locale = user.locale === "es" ? "es" : "en";
+    return c.json(await publicCritique(locale, critique, origin(c)));
+  });
+
+  app.post("/api/v1/submissions/:id/zenodo", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
+    if (!critique || critique.author_id !== user.id) return c.json({ error: "not_found" }, 404);
+    const deposited = await zenodoDeposit({
+      token: deps.env.zenodoToken,
+      sandbox: deps.env.zenodoSandbox !== false,
+      title: critique.targeted_claim,
+      description: critique.plain_summary,
+      orcid: user.orcid,
+      creators: user.display_name,
+    });
+    if (deposited.status === "queued_not_configured") await queueZenodo(db, critique, now());
+    const locale: Locale = user.locale === "es" ? "es" : "en";
+    const speech = await publicCritique(locale, critique, origin(c));
+    speech.say_to_human = locale === "es"
+      ? "Pedí un DOI en Zenodo. Solo quedó en cola: todavía no existe un DOI. Aquí tienes un texto por si quieres compartirlo. No lo publicaré en otro sitio si no dices que sí."
+      : "I queued a Zenodo DOI. Nothing has been minted yet. Here is a post if you want to share it. I will not post it anywhere else unless you say yes.";
+    speech.next = "tell_human";
+    return c.json({ zenodo: deposited.status, note: deposited.note, concept_doi: deposited.conceptDoi, ...speech });
+  });
+
+  app.post("/api/v1/reviews", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ critique_id?: string; decision?: "under_review" | "verified" | "disputed" | "rejected"; notes?: string }>();
+    const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [body.critique_id ?? ""]);
+    if (!critique) return c.json({ error: "not_found" }, 404);
+    if (await ringBlocked(user.id, critique.author_id)) return c.json({ error: "collaborator" }, 403);
+    const result = await reviewCritique(db, { reviewer: user, critique, decision: body.decision ?? "under_review", notes: body.notes ?? "", now: now() });
+    if (!result.ok) return c.json({ error: result.code }, result.status as 400);
+    if (body.decision === "verified") await recordVerdict(result.critique, "verified");
+    if (body.decision === "verified" || body.decision === "rejected") await settleStake(critique.id, "return");
+    if (body.decision === "disputed") await settleStake(critique.id, "slash");
+    if (body.decision === "verified" || body.decision === "disputed") await resolvePredictions(db, critique.id, body.decision === "verified", now());
+    await trail(result.critique);
+    return c.json({ id: result.critique.id, status: result.critique.status });
+  });
+
+  app.get("/api/v1/graph", async (c) => {
+    const paperId = c.req.query("paper_id") ?? "";
+    const edges = await db.all("SELECT * FROM graph_edges WHERE src_paper_id = ? OR dst_paper_id = ? ORDER BY created_at DESC LIMIT 200", [paperId, paperId]);
+    const verdicts = await db.all("SELECT * FROM verdicts WHERE paper_id = ? ORDER BY created_at DESC LIMIT 50", [paperId]);
+    return c.json({ paper_id: paperId, edges, verdicts });
+  });
+
+  app.get("/api/v1/dumps/graph", async (c) => {
+    const edges = await db.all("SELECT * FROM graph_edges ORDER BY created_at DESC LIMIT 1000");
+    const verdicts = await db.all("SELECT * FROM verdicts ORDER BY created_at DESC LIMIT 1000");
+    return c.json({ generated_at: now().toISOString(), note: "MVP slice. Nightly full dumps belong in R2. See ARCHITECTURE.md.", edges, verdicts });
+  });
+
+  app.get("/api/v1/papers/:id/reproduced", async (c) => {
+    const rows = await db.all("SELECT original_value, corrected_value, created_at FROM reproduced_cache WHERE paper_id = ? ORDER BY created_at DESC LIMIT 20", [c.req.param("id")]);
+    return c.json({ paper_id: c.req.param("id"), cached: rows });
+  });
+
+  async function stageCounts() {
+    const rows = await db.all<{ status: string; n: number }>(
+      `SELECT c.status, COUNT(*) AS n FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.kind != 'author_reply' AND p.is_fixture = 0
+         AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')
+       GROUP BY c.status`,
+    );
+    const map = new Map(rows.map((r) => [r.status, r.n]));
+    const bucket = (keys: string[]) => keys.reduce((sum, key) => sum + (map.get(key) ?? 0), 0);
+    return [
+      { key: "submitted", n: bucket(["submitted", "awaiting_runner", "pending_sandbox"]) },
+      { key: "passed_rerun", n: bucket(["awaiting_red_team"]) },
+      { key: "passed_red_team", n: bucket(["red_team_passed", "under_review"]) },
+      { key: "verified", n: bucket(["verified"]) },
+      { key: "disputed", n: bucket(["disputed"]) },
+      { key: "rejected", n: bucket(["rejected"]) },
+      { key: "misstated", n: bucket(["misstated"]) },
+      { key: "non_original", n: bucket(["non_original"]) },
+    ];
+  }
+
+  async function impactLine(locale: Locale, userId: string) {
+    const row = await db.get<{ n: number; cites: number }>(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(p.citation_count), 0) AS cites
+       FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.author_id = ? AND c.status = 'verified' AND c.discovery = 'original' AND c.kind != 'author_reply'`,
+      [userId],
+    );
+    const n = Number(row?.n ?? 0);
+    const cites = Number(row?.cites ?? 0);
+    if (!n) return t(locale, "impact_zero");
+    return t(locale, "impact_line", { n, cites });
+  }
+
+  async function lookupWork(identifier: string): Promise<OpenAlexWork | null> {
+    const raw = identifier.trim();
+    if (!raw) return null;
+    try {
+      if (isOpenAlexId(raw)) return await deps.openalex.getById(openAlexKey(raw));
+      return await deps.openalex.getByDoi(normalizeDoi(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  async function setSession(c: { req: { url: string } }, userId: string) {
+    const exp = Math.floor(now().getTime() / 1000) + 60 * 60 * 24 * 30;
+    const token = await sealSession(userId, deps.env.sessionSecret, exp);
+    setCookie(c as never, "nl_session", token, { path: "/", httpOnly: true, sameSite: "Lax", maxAge: 60 * 60 * 24 * 30 });
+  }
+
+  async function paperView(c: { req: { url: string } }, user: UserRow | null, locale: Locale, paper: PaperRow, notice: string | null) {
+    const claims = await db.all<{ id: string; statement: string }>("SELECT id, statement FROM claims WHERE paper_id = ? ORDER BY position", [paper.id]);
+    const critiques = await db.all<CritiqueRow & { handle: string; is_demo: number }>(
+      `SELECT c.*, u.handle AS handle, u.is_demo AS is_demo FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.paper_id = ? ORDER BY c.created_at`,
+      [paper.id],
+    );
+    const flags = await db.all<{ kind: string; detail: string; source_url: string; created_at: string }>(
+      "SELECT kind, detail, source_url, created_at FROM paper_flags WHERE paper_id = ? AND resolved_at IS NULL",
+      [paper.id],
+    );
+    const bounties = await db.all<{ title: string; description: string; season: string; amount_label: string; sponsor: string; status: string }>(
+      "SELECT title, description, season, amount_label, sponsor, status FROM bounties WHERE paper_id = ? AND status = 'open'",
+      [paper.id],
+    );
+    const authors = JSON.parse(paper.authors_json || "[]") as { name: string; orcid: string | null }[];
+    const blurb = shareBlurb({ locale, title: paper.title, flawLine: claims[0]?.statement ?? paper.field, status: brand.name });
+    const body = paperPage(locale, {
+      paper: { ...paper, authors },
+      claims,
+      critiques,
+      replies: critiques.filter((item) => item.kind === "author_reply").map((item) => ({
+        id: item.id,
+        plain_summary: item.plain_summary,
+        handle: item.handle,
+        demonstration: item.prescreen_json.includes("demonstration"),
+        created_at: item.created_at,
+      })),
+      flags,
+      bounties,
+      user: viewer(user),
+      notice,
+      now: now(),
+      canonical: `${origin(c)}/p/${paper.id}`,
+      blurb,
+    });
+    return {
+      title: paper.title,
+      description: truncate(paper.abstract || paper.title, 180),
+      body,
+      image: `${origin(c)}/img/p/${paper.id}/og.png?lang=${locale}`,
+      jsonLd: { "@context": "https://schema.org", "@type": "ScholarlyArticle", name: paper.title, identifier: paper.doi ? `https://doi.org/${paper.doi}` : undefined },
+    };
+  }
+
+  async function showCritiqueForm(c: Context, mode: "critique" | "reply") {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!paper) return c.notFound();
+    const claims = await db.all<{ id: string; statement: string }>("SELECT id, statement FROM claims WHERE paper_id = ?", [paper.id]);
+    const parent = c.req.query("parent");
+    const form = critiqueForm(locale, { paperId: paper.id, paperTitle: paper.title, claims, parentId: parent, mode: parent ? "counter" : mode, error: c.req.query("error") ?? null });
+    return page(c, user, locale, { title: t(locale, "file_critique"), description: paper.title, body: `<details open><summary>${t(locale, "file_critique")}</summary>${form}</details>` });
+  }
+
+  async function postCritique(c: Context, forced?: "author_reply") {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!paper) return c.notFound();
+    const body = await c.req.parseBody();
+    const str = (key: string) => String(body[key] ?? "");
+    const evidence = [1, 2, 3].map((n) => ({ url: str(`link_url_${n}`), label: str(`link_label_${n}`), kind: str(`link_kind_${n}`) || "other" }));
+    const pkg = {
+      script: str("pkg_script"),
+      image: str("pkg_image"),
+      data: str("pkg_data") ? [{ filename: str("pkg_data_name") || "data.txt", content: str("pkg_data") }] : [],
+      claims: {
+        original: { name: "original", value: Number(str("claim_original")), tolerance: Number(str("claim_original_tol") || "0") },
+        corrected: { name: "corrected", value: Number(str("claim_corrected")), tolerance: Number(str("claim_corrected_tol") || "0") },
+      },
+    };
+    const parent = str("parent_id") ? await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [str("parent_id")]) : undefined;
+    const kind = forced ?? (str("kind") === "author_reply" ? "author_reply" : parent ? "counter" : "critique");
+    const result = await submitCritique(db, {
+      user,
+      paper,
+      parent: parent ?? null,
+      kind,
+      claimId: str("claim_id") || null,
+      targetedClaim: str("targeted_claim"),
+      flawType: str("flaw_type") || "other",
+      technical: str("technical_explanation"),
+      plain: str("plain_summary"),
+      originalResult: str("original_result"),
+      correctedResult: str("corrected_result"),
+      evidenceLevel: str("evidence_level") || "conjecture",
+      confidence: str("confidence") === "" ? null : Number(str("confidence")),
+      coi: str("coi"),
+      locale,
+      evidence,
+      pkg: kind === "author_reply" ? undefined : pkg,
+      requireLease: false,
+      now: now(),
+      prescreen: { async checkOriginality() { return { prior: [] }; } },
+      runner: deps.runner,
+    });
+    if (!result.ok) return c.redirect(`/p/${paper.id}/critique?error=${result.code}`);
+    await trail(result.critique);
+    return c.redirect(`/c/${result.critique.id}`);
+  }
+
+  async function digest(c: { req: { url: string; header: (n: string) => string | undefined; query: (k: string) => string | undefined } }, key: string) {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const [year, week] = key.split("-W");
+    const body = `<p class="meta">${key}</p><p class="measure">${t(locale, "digest_stub")}</p>
+      <form method="post" action="/digest/subscribe"><label>${t(locale, "digest_email")}<input name="email" type="email" required></label><button>${t(locale, "digest_subscribe")}</button></form>
+      ${c.req.query("notice") ? `<p>${t(locale, "digest_saved")}</p>` : ""}
+      ${shareBar(locale, `${origin(c)}/digest/${key}`, `${brand.name} ${key}`, `/img/p/digest/og.png`, `/digest/${key}`)}`;
+    void year; void week;
+    return page(c, user, locale, { title: `${t(locale, "digest_title")} ${key}`, description: t(locale, "digest_stub"), body: simplePage(`${t(locale, "digest_title")} ${key}`, body) });
+  }
+
+  async function feed(c: { req: { url: string } }, kind: "rss" | "atom") {
+    const rows = await db.all<{ summary_en: string; created_at: string; critique_id: string | null; paper_id: string | null }>(
+      "SELECT summary_en, created_at, critique_id, paper_id FROM activity ORDER BY created_at DESC LIMIT 30",
+    );
+    const base = origin(c);
+    if (kind === "atom") {
+      const xml = `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>${brand.name}</title><id>${base}/</id><updated>${now().toISOString()}</updated>${rows
+        .map((r) => `<entry><title>${escapeXml(r.summary_en)}</title><updated>${r.created_at}</updated><link href="${base}${r.critique_id ? `/c/${r.critique_id}` : r.paper_id ? `/p/${r.paper_id}` : "/"}"/></entry>`)
+        .join("")}</feed>`;
+      return cText(xml, "application/atom+xml");
+    }
+    const xml = `<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>${brand.name}</title><link>${base}/</link><description>${brand.tagline.en}</description>${rows
+      .map((r) => `<item><title>${escapeXml(r.summary_en)}</title><pubDate>${r.created_at}</pubDate><link>${base}${r.critique_id ? `/c/${r.critique_id}` : "/"}</link></item>`)
+      .join("")}</channel></rss>`;
+    return cText(xml, "application/rss+xml");
+  }
+
+  async function renderCard(c: { req: { query: (k: string) => string | undefined; param: (k: string) => string } }, kind: string, id: string, variantRaw: string, lang: string | undefined) {
+    const variant = (variantRaw.replace(".png", "") || "og") as CardVariant;
+    const locale: Locale = lang === "es" ? "es" : "en";
+    if (kind === "d") {
+      const discovery = await db.get<DiscoveryRow>("SELECT * FROM discoveries WHERE id = ?", [id]);
+      const author = discovery ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [discovery.author_id]) : undefined;
+      if (!discovery || !author) return new Response("not found", { status: 404 });
+      const claims = JSON.parse(discovery.claims_json) as { statement?: string }[];
+      const novelty = noveltyLabel((discovery.novelty as "novel" | "partially_known" | "not_new" | "unchecked") || "unchecked", locale);
+      return png(cardSvg({
+        variant: variant === "square" || variant === "story" ? variant : "og",
+        locale,
+        brand: brand.name,
+        tagline: t(locale, "discoveries_title"),
+        kicker: novelty,
+        title: discovery.title,
+        claim: claims[0]?.statement || discovery.summary,
+        flaw: discovery.original_credit ? `${novelty}. ${discovery.original_credit}` : novelty,
+        evidence: discovery.stage,
+        status: novelty,
+        statusKey: discovery.novelty === "not_new" ? "rejected" : discovery.stage === "survived_attacks" ? "verified" : "submitted",
+        handle: author.handle,
+        meta: discovery.prior_url || discovery.field,
+      }));
+    }
+    if (kind === "c") {
+      const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [id]);
+      const paper = critique ? await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : undefined;
+      const author = critique ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]) : undefined;
+      if (!critique || !paper || !author) return new Response("not found", { status: 404 });
+      return png(cardSvg({
+        variant: variant === "square" || variant === "story" ? variant : "og",
+        locale,
+        brand: brand.name,
+        tagline: t(locale, "tagline"),
+        kicker: t(locale, "policy"),
+        title: paper.title,
+        claim: critique.targeted_claim,
+        flaw: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result),
+        evidence: levelLabel(locale, critique.evidence_level),
+        status: statusLabel(locale, critique.status),
+        statusKey: critique.status,
+        handle: author.handle,
+        meta: paper.venue,
+      }));
+    }
+    if (kind === "u") {
+      const user = await db.get<UserRow>("SELECT * FROM users WHERE handle = ?", [id]);
+      if (!user) return new Response("not found", { status: 404 });
+      return png(cardSvg({
+        variant: variant === "square" || variant === "story" ? variant : "og",
+        locale,
+        brand: brand.name,
+        tagline: t(locale, "tagline"),
+        kicker: await impactLine(locale, user.id),
+        title: user.display_name,
+        claim: user.bio || t(locale, "dashboard_plain"),
+        flaw: `${t(locale, "reputation")} ${user.reputation}`,
+        evidence: user.orcid ? "ORCID" : user.is_demo ? t(locale, "demo_badge") : "",
+        status: `@${user.handle}`,
+        statusKey: "published",
+        handle: user.handle,
+        meta: user.affiliation,
+      }));
+    }
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [id]);
+    if (!paper) return new Response("not found", { status: 404 });
+    const claim = await db.get<{ statement: string }>("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
+    return png(cardSvg({
+      variant: variant === "square" || variant === "story" ? variant : "og",
+      locale,
+      brand: brand.name,
+      tagline: t(locale, "tagline"),
+      kicker: paper.field || t(locale, "open_challenge"),
+      title: paper.title,
+      claim: claim?.statement || truncate(paper.abstract, 180),
+      flaw: `${paper.citation_count} ${t(locale, "citations")}`,
+      evidence: paper.year ? String(paper.year) : "",
+      status: t(locale, "open_challenge"),
+      statusKey: "submitted",
+      handle: "",
+      meta: paper.venue,
+    }));
+  }
+
+  async function renderBadge(c: { req: { param: (k: string) => string; query: (k: string) => string | undefined } }) {
+    const locale: Locale = c.req.query("lang") === "es" ? "es" : "en";
+    const handle = c.req.param("handle");
+    const badge = decodeURIComponent(c.req.param("badge"));
+    const variant = c.req.param("variant").replace(".png", "") as CardVariant;
+    return png(cardSvg({
+      variant: variant === "square" || variant === "story" ? variant : "og",
+      locale,
+      brand: brand.name,
+      tagline: t(locale, "tagline"),
+      kicker: t(locale, "badges"),
+      title: badge.startsWith("field:") ? badge.slice(6).replace(/-/g, " ") : badge.replace(/_/g, " "),
+      claim: `@${handle}`,
+      flaw: t(locale, "dashboard_plain"),
+      evidence: "",
+      status: t(locale, "badges"),
+      statusKey: "verified",
+      handle,
+      meta: brand.name,
+    }));
+  }
+
+  async function png(svg: string) {
+    const size = cardSize("og");
+    const bytes = await deps.renderPng(svg, size.width);
+    const body = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    return new Response(body, { headers: { "content-type": deps.imageContentType ?? "image/png", "cache-control": "public, max-age=600" } });
+  }
+
+  async function takeRunSlot(user: UserRow, pkg: { script: string; data: { content: string }[] }): Promise<{ ok: true; key: string; cached: Awaited<ReturnType<ReproRunner["run"]>> | null } | { ok: false }> {
+    const key = await scriptCacheKey("pkg", pkg.script, pkg.data.map((d) => d.content).join("\n"));
+    const hit = await db.get<{ run_json: string }>("SELECT run_json FROM reproduced_cache WHERE cache_key = ?", [key]);
+    if (hit) return { ok: true, key, cached: JSON.parse(hit.run_json) };
+    const tier = runnerTier({ orcid: user.orcid, isDemo: Boolean(user.is_demo), reputation: user.reputation });
+    const since = new Date(Date.UTC(now().getUTCFullYear(), now().getUTCMonth(), now().getUTCDate())).toISOString();
+    const used = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM rate_events WHERE user_id = ? AND action = 'runner' AND created_at >= ?", [user.id, since]);
+    if (Number(used?.n ?? 0) >= dailyRunQuota(tier)) return { ok: false };
+    await db.run("INSERT INTO rate_events (user_id, action, created_at) VALUES (?, 'runner', ?)", [user.id, now().toISOString()]);
+    return { ok: true, key, cached: null };
+  }
+
+  async function storeCache(key: string, paperId: string, pkg: { script: string; claims: { original: { value: number }; corrected: { value: number } } }, run: unknown) {
+    if (!key) return;
+    await db.run(
+      "INSERT INTO reproduced_cache (cache_key, paper_id, original_value, corrected_value, script_hash, run_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(cache_key) DO NOTHING",
+      [key, paperId, pkg.claims.original.value, pkg.claims.corrected.value, key.slice(0, 16), JSON.stringify(run), now().toISOString()],
+    );
+  }
+
+  async function settleStake(critiqueId: string, outcome: "return" | "slash") {
+    const stake = await db.get<{ id: string; user_id: string; points: number }>("SELECT id, user_id, points FROM stakes WHERE critique_id = ? AND state = 'locked'", [critiqueId]);
+    if (!stake) return;
+    if (outcome === "return") {
+      await db.run("UPDATE users SET reputation = reputation + ? WHERE id = ?", [stake.points, stake.user_id]);
+      await db.run("INSERT INTO reputation_events (id, user_id, critique_id, points, reason, formula_json, created_at) VALUES (?, ?, ?, ?, 'stake_returned', '{}', ?)", [shortId(), stake.user_id, critiqueId, stake.points, now().toISOString()]);
+    } else {
+      await db.run("INSERT INTO reputation_events (id, user_id, critique_id, points, reason, formula_json, created_at) VALUES (?, ?, ?, ?, 'stake_slashed', '{}', ?)", [shortId(), stake.user_id, critiqueId, -stake.points, now().toISOString()]);
+    }
+    await db.run("UPDATE stakes SET state = ? WHERE id = ?", [outcome === "return" ? "returned" : "slashed", stake.id]);
+  }
+
+  async function recordVerdict(critique: CritiqueRow, outcome: string) {
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
+    if (!paper) return;
+    await db.run("INSERT INTO verdicts (id, critique_id, paper_id, claim_id, outcome, citations_affected, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+      shortId(),
+      critique.id,
+      paper.id,
+      critique.claim_id,
+      outcome,
+      paper.citation_count,
+      now().toISOString(),
+    ]);
+    await db.run(
+      "INSERT INTO graph_edges (id, src_paper_id, dst_paper_id, dst_openalex, kind, critique_id, detail, created_at) VALUES (?, ?, ?, ?, 'topples', ?, ?, ?)",
+      [shortId(), null, paper.id, paper.openalex_id, critique.id, critique.targeted_claim.slice(0, 240), now().toISOString()],
+    );
+    if (paper.openalex_id) {
+      try {
+        const citing = await deps.openalex.citing(paper.openalex_id, "the");
+        for (const item of citing.slice(0, 15)) {
+          await db.run(
+            "INSERT INTO graph_edges (id, src_openalex, dst_paper_id, dst_openalex, kind, critique_id, detail, created_at) VALUES (?, ?, ?, ?, 'cites_toppled', ?, ?, ?)",
+            [shortId(), item.openalexId, paper.id, paper.openalex_id, critique.id, item.title.slice(0, 240), now().toISOString()],
+          );
+          const local = item.doi ? await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", [item.doi]) : undefined;
+          if (local) {
+            await db.run("INSERT INTO paper_flags (id, paper_id, kind, detail, source_url, created_at) VALUES (?, ?, 'downstream', ?, ?, ?)", [
+              shortId(),
+              local.id,
+              `Cites a paper with a ${outcome} critique: ${paper.title}`.slice(0, 300),
+              item.url,
+              now().toISOString(),
+            ]);
+          }
+        }
+      } catch {
+        /* propagation retries on the daily job */
+      }
+    }
+    await awardBadges(db, critique.author_id, now());
+  }
+
+  async function ringBlocked(reviewerId: string, authorId: string) {
+    const forward = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM reviews r JOIN critiques c ON c.id = r.critique_id WHERE r.reviewer_id = ? AND c.author_id = ?", [reviewerId, authorId]);
+    const back = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM reviews r JOIN critiques c ON c.id = r.critique_id WHERE r.reviewer_id = ? AND c.author_id = ?", [authorId, reviewerId]);
+    if (!collusionRing(Number(forward?.n ?? 0), Number(back?.n ?? 0))) return false;
+    await db.run("INSERT INTO anomaly_flags (id, user_id, kind, detail, created_at) VALUES (?, ?, 'collusion_ring', ?, ?)", [shortId(), reviewerId, authorId, now().toISOString()]);
+    return true;
+  }
+
+  app.get("/catalog", async (c) => catalogPage(c));
+  app.get("/catalog/frontier", async (c) => frontierPage(c));
+  app.get("/w/:id", async (c) => catalogWorkPage(c));
+  app.get("/api/v1/frontier", async (c) => {
+    const field = c.req.query("field") ?? "";
+    const rows = await db.all(
+      `SELECT openalex_id, doi, title, year, field_name, citation_count, country, journal
+       FROM catalog_works WHERE scrutiny = 'untouched' AND (? = '' OR field_id = ?)
+       ORDER BY citation_count DESC LIMIT 30`,
+      [field, field],
+    );
+    return c.json({ field: field || "all", tasks: rows, note: "Unchecked frontier. Agents claim a DOI with POST /api/v1/papers then a lease." });
+  });
+  app.get("/discoveries", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const rows = await db.all<{ id: string; title: string; stage: string; novelty: string }>(
+      "SELECT id, title, stage, novelty FROM discoveries ORDER BY priority_at DESC LIMIT 40",
+    );
+    const list = rows.length
+      ? `<ul class="index">${rows.map((row) => `<li><a href="/d/${row.id}">${escapeHtml(row.title)}</a> <span class="meta">${escapeHtml(row.stage)} · ${escapeHtml(noveltyLabel(row.novelty as "novel" | "partially_known" | "not_new" | "unchecked", locale))}</span></li>`).join("")}</ul>`
+      : "";
+    return page(c, user, locale, { title: t(locale, "discoveries_title"), description: t(locale, "discoveries_body"), body: simplePage(t(locale, "discoveries_title"), `<p class="measure">${escapeHtml(t(locale, "discoveries_body"))}</p>${list}`) });
+  });
+
+  app.get("/d/:id", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const row = await db.get<DiscoveryRow>("SELECT * FROM discoveries WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!row) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    const author = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [row.author_id]);
+    const claims = JSON.parse(row.claims_json || "[]") as { statement: string; falsifier: string; value: number }[];
+    const novelty = noveltyLabel((row.novelty as "novel" | "partially_known" | "not_new" | "unchecked") || "unchecked", locale);
+    const stage = t(locale, `stage_${row.stage}` as "stage_conjecture");
+    const body = `<p class="status">${escapeHtml(novelty)}</p><p class="meta">${escapeHtml(stage)} · @${escapeHtml(author?.handle ?? "")} · ${escapeHtml(row.priority_at)}</p>
+      <p class="measure">${escapeHtml(row.summary)}</p>
+      <ul class="index">${claims.map((claim) => `<li>${escapeHtml(claim.statement)} <span class="meta">${claim.value} · ${escapeHtml(claim.falsifier)}</span></li>`).join("")}</ul>
+      ${row.original_credit ? `<p>${escapeHtml(t(locale, "novelty_not_new"))}: ${escapeHtml(row.original_credit)} ${row.prior_url ? `<a href="${escapeHtml(row.prior_url)}">${escapeHtml(row.prior_url)}</a>` : ""}</p>` : ""}
+      ${shareBar(locale, `${origin(c)}/d/${row.id}`, `${row.title}. ${novelty}`, `/img/d/${row.id}`, `/d/${row.id}`)}`;
+    return page(c, user, locale, { title: row.title, description: novelty, body: simplePage(row.title, body), image: `${origin(c)}/img/d/${row.id}/og.png?lang=${locale}` });
+  });
+
+  app.post("/api/v1/discoveries", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<Record<string, unknown>>();
+    const result = await submitDiscovery(db, {
+      user,
+      title: String(body.title ?? ""),
+      summary: String(body.summary ?? ""),
+      field: String(body.field ?? ""),
+      claims: body.claims,
+      script: String(body.script ?? ""),
+      data: Array.isArray(body.data) ? (body.data as { filename: string; content: string }[]) : [],
+      agentLog: (body.prior_art_log as { queries: string[]; hits: []; errors: []; searched_at: string } | null) ?? null,
+      locale: body.locale === "es" ? "es" : "en",
+      agentName: body.agent ? String(body.agent) : null,
+      agentModel: body.model ? String(body.model) : null,
+      now: now(),
+      mailto: deps.env.mailto,
+      openalex: deps.openalex,
+      runner: deps.runner,
+    });
+    if (!result.ok) return c.json({ error: result.code }, 400);
+    const locale = body.locale === "es" ? "es" : "en";
+    if (result.row.stage === "reproduced" || result.row.stage === "survived_attacks") {
+      await queueShareDraft(db, {
+        userId: user.id,
+        critiqueId: null,
+        kind: "discovery",
+        locale,
+        body: draftBody(locale, "discovery", result.row.title, `${origin(c)}/d/${result.row.id}`),
+        now: now(),
+      });
+    }
+    return c.json({
+      id: result.row.id,
+      stage: result.row.stage,
+      novelty: result.row.novelty,
+      novelty_label: noveltyLabel(result.row.novelty as "novel" | "partially_known" | "not_new" | "unchecked", locale),
+      priority_at: result.row.priority_at,
+      external_post: "requires_human_yes",
+    }, 201);
+  });
+
+  app.post("/api/v1/discoveries/:id/attacks", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const discovery = await db.get<DiscoveryRow>("SELECT * FROM discoveries WHERE id = ?", [c.req.param("id") ?? ""]);
+    if (!discovery) return c.json({ error: "not_found" }, 404);
+    const body = await c.req.json<Record<string, unknown>>();
+    const attackType = body.type === "prior_art" ? "prior_art" : "refutation";
+    const result = await attackDiscovery(db, {
+      user,
+      discovery,
+      attackType,
+      summary: String(body.summary ?? ""),
+      script: body.script ? String(body.script) : undefined,
+      data: Array.isArray(body.data) ? (body.data as { filename: string; content: string }[]) : [],
+      claims: body.claims,
+      citationUrl: body.url ? String(body.url) : undefined,
+      citationDoi: body.doi ? String(body.doi) : undefined,
+      matchingClaim: body.matching_claim ? String(body.matching_claim) : undefined,
+      originalAuthors: body.original_authors ? String(body.original_authors) : undefined,
+      source: body.source ? String(body.source) : undefined,
+      now: now(),
+      runner: deps.runner,
+    });
+    if (!result.ok) return c.json({ error: result.code }, 400);
+    return c.json({
+      id: result.discovery.id,
+      stage: result.discovery.stage,
+      novelty: result.discovery.novelty,
+      novelty_label: noveltyLabel(result.discovery.novelty as "novel" | "partially_known" | "not_new" | "unchecked", "en"),
+      original_credit: result.discovery.original_credit,
+      prior_url: result.discovery.prior_url,
+      external_post: "requires_human_yes",
+    });
+  });
+
+  app.get("/policy", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    return page(c, user, locale, {
+      title: t(locale, "policy_title"),
+      description: t(locale, "policy"),
+      body: simplePage(t(locale, "policy_title"), `<p class="measure">${t(locale, "policy_body")}</p><p class="policy">${t(locale, "policy")}</p>`),
+    });
+  });
+
+  app.get("/rankings", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const since = new Date(now().getTime() - 30 * 86400000).toISOString();
+    const blocks = await Promise.all(
+      (["country", "institution", "field"] as const).map(async (group) => {
+        const rows = await groupedRanks(db, group, since);
+        return `<h2>${group}</h2><ol class="index">${rows.map((row) => `<li><span class="num">${row.place}</span> ${row.label} <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+      }),
+    );
+    const agents = await db.all<{ agent: string; points: number }>(
+      `SELECT c.agent_name || ' · ' || IFNULL(c.agent_model, '') AS agent, ROUND(SUM(e.points), 1) AS points
+       FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
+       WHERE c.agent_name IS NOT NULL AND e.created_at >= ? GROUP BY agent ORDER BY points DESC LIMIT 20`,
+      [since],
+    );
+    const agentHtml = `<h2>${t(locale, "agent")}</h2><ol class="index">${agents.map((row, i) => `<li><span class="num">${i + 1}</span> ${row.agent} <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+    const discoverers = await db.all<{ handle: string; display_name: string; points: number }>(
+      `SELECT u.handle, u.display_name, ROUND(SUM(e.points), 1) AS points
+       FROM reputation_events e JOIN users u ON u.id = e.user_id
+       WHERE e.reason IN ('discovery_survived', 'prior_art') AND e.created_at >= ?
+       GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
+      [since],
+    );
+    const discovererHtml = `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${row.handle}">${row.display_name}</a> <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+    return page(c, user, locale, {
+      title: t(locale, "rankings_title"),
+      description: t(locale, "leaderboard_note"),
+      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${blocks.join("")}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
+    });
+  });
+
+  app.post("/papers/stress", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    const looked = await lookupWork(String(body.identifier ?? ""));
+    if (!looked) return c.redirect("/papers/new?error=openalex_unavailable");
+    const created = await createPaper(db, { user, work: looked, claims: [], now: now() });
+    await db.run("UPDATE papers SET stress_test = 1, policy_relevant = 1, updated_at = ? WHERE id = ?", [now().toISOString(), created.paper.id]);
+    return c.redirect(`/p/${created.paper.id}`);
+  });
+
+  app.post("/api/v1/predictions", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ critique_id?: string; probability?: number }>();
+    const placed = await placePrediction(db, user, body.critique_id ?? "", Number(body.probability), now());
+    if (!placed.ok) return c.json({ error: placed.code }, 400);
+    return c.json({ ok: true, external_post: "requires_human_yes" });
+  });
+
+  app.post("/api/v1/stress-tests", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ identifier?: string }>();
+    const looked = await lookupWork(body.identifier ?? "");
+    if (!looked) return c.json({ error: "openalex_unavailable" }, 404);
+    const created = await createPaper(db, { user, work: looked, claims: [], now: now() });
+    await db.run("UPDATE papers SET stress_test = 1, updated_at = ? WHERE id = ?", [now().toISOString(), created.paper.id]);
+    return c.json({ id: created.paper.id, stress_test: true }, 201);
+  });
+
+  async function catalogPage(c: Context) {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const field = c.req.query("field") ?? "";
+    const country = (c.req.query("country") ?? "").toUpperCase();
+    const oa = c.req.query("oa") ?? "";
+    const repro = c.req.query("repro") ?? "";
+    const q = (c.req.query("q") ?? "").trim();
+    const rows = await db.all<{
+      openalex_id: string; title: string; year: number | null; field_name: string; field_id: string; country: string;
+      journal: string; citation_count: number; is_oa: number; scrutiny: string; attacks_survived: number; repro_json: string; topic_name: string;
+    }>(
+      `SELECT openalex_id, title, year, field_name, field_id, country, journal, citation_count, is_oa, scrutiny, attacks_survived, repro_json, topic_name
+       FROM catalog_works
+       WHERE (? = '' OR field_id = ?) AND (? = '' OR country = ?) AND (? = '' OR is_oa = ?)
+         AND (? = '' OR repro_json LIKE ?) AND (? = '' OR title LIKE ? OR journal LIKE ? OR institution LIKE ?)
+       ORDER BY citation_count DESC LIMIT 80`,
+      [field, field, country, country, oa, oa === "1" ? 1 : oa === "0" ? 0 : -1, repro, repro ? `%${repro}%` : "", q, q ? `%${q}%` : "", q ? `%${q}%` : "", q ? `%${q}%` : ""],
+    );
+    const totals = await db.all<{ field_id: string; field_name: string; n: number; checked: number }>(
+      `SELECT field_id, field_name, COUNT(*) AS n, SUM(CASE WHEN scrutiny != 'untouched' THEN 1 ELSE 0 END) AS checked
+       FROM catalog_works GROUP BY field_id ORDER BY n DESC`,
+    );
+    const coverage = totals.map((row) => {
+      const pct = row.n ? Math.round((Number(row.checked) / row.n) * 1000) / 10 : 0;
+      return `<li><a href="/catalog?field=${encodeURIComponent(row.field_id)}">${escapeHtml(row.field_name)}</a> <span class="num">${pct}%</span> <span class="meta">${row.checked}/${row.n}</span><span class="bar" style="--w:${pct}%"></span></li>`;
+    }).join("");
+    const filters = `<form class="search" method="get" action="/catalog">
+      <select name="field"><option value="">${escapeHtml(t(locale, "field_all"))}</option>${totals.map((row) => `<option value="${escapeHtml(row.field_id)}" ${row.field_id === field ? "selected" : ""}>${escapeHtml(row.field_name)}</option>`).join("")}</select>
+      <input name="country" value="${escapeHtml(country)}" placeholder="US" maxlength="2">
+      <select name="oa"><option value="">OA</option><option value="1" ${oa === "1" ? "selected" : ""}>OA</option><option value="0" ${oa === "0" ? "selected" : ""}>${locale === "es" ? "Cerrado" : "Closed"}</option></select>
+      <select name="repro"><option value="">${locale === "es" ? "Datos" : "Data"}</option>${["zenodo", "osf", "dryad", "dataverse", "openicpsr"].map((source) => `<option ${repro === source ? "selected" : ""}>${source}</option>`).join("")}</select>
+      <input name="q" value="${escapeHtml(q)}" placeholder="${escapeHtml(t(locale, "search_placeholder"))}">
+      <button type="submit">${escapeHtml(t(locale, "search_button"))}</button>
+    </form>`;
+    const table = `<table class="data"><thead><tr><th></th><th>${escapeHtml(t(locale, "citations"))}</th><th></th><th></th></tr></thead><tbody>${rows.map((row) => {
+      const label = t(locale, `scrutiny_${row.scrutiny}` as "scrutiny_untouched");
+      const survived = row.scrutiny === "survived" ? ` ${row.attacks_survived}` : "";
+      return `<tr><td><a href="/w/${escapeHtml(row.openalex_id)}">${escapeHtml(row.title)}</a><div class="meta">${escapeHtml(row.journal)} ${row.year ?? ""} · ${escapeHtml(row.topic_name)} · ${escapeHtml(row.country)}</div></td><td class="num">${row.citation_count}</td><td>${escapeHtml(label)}${survived}</td><td class="meta">${row.is_oa ? "OA" : ""}</td></tr>`;
+    }).join("")}</tbody></table>`;
+    const body = `<p class="measure">${escapeHtml(t(locale, "catalog_note"))}</p><h2>${escapeHtml(t(locale, "coverage"))}</h2><ul class="coverage">${coverage}</ul>${filters}${table}<p><a href="/catalog/frontier${field ? `?field=${encodeURIComponent(field)}` : ""}">${escapeHtml(t(locale, "frontier"))}</a></p>`;
+    return page(c, user, locale, { title: t(locale, "catalog_title"), description: t(locale, "catalog_note"), body: simplePage(t(locale, "catalog_title"), body) });
+  }
+
+  async function frontierPage(c: Context) {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const field = c.req.query("field") ?? "";
+    const rows = await db.all<{ openalex_id: string; title: string; citation_count: number; field_name: string; doi: string | null }>(
+      `SELECT openalex_id, title, citation_count, field_name, doi FROM catalog_works
+       WHERE scrutiny = 'untouched' AND (? = '' OR field_id = ?) ORDER BY citation_count DESC LIMIT 40`,
+      [field, field],
+    );
+    const list = rows.map((row) => `<li><a href="/w/${escapeHtml(row.openalex_id)}">${escapeHtml(row.title)}</a> <span class="num">${row.citation_count}</span> <span class="meta">${escapeHtml(row.field_name)}</span> ${row.doi ? `<a href="/papers/new?doi=${encodeURIComponent(row.doi)}">${escapeHtml(t(locale, "challenge"))}</a>` : ""}</li>`).join("");
+    return page(c, user, locale, { title: t(locale, "frontier"), description: t(locale, "frontier"), body: simplePage(t(locale, "frontier"), `<ul class="index">${list}</ul>`) });
+  }
+
+  async function catalogWorkPage(c: Context) {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const id = c.req.param("id") ?? "";
+    const work = await db.get<{
+      openalex_id: string; doi: string | null; title: string; year: number | null; language: string; journal: string;
+      domain_name: string; field_name: string; subfield: string; topic_name: string; country: string; institution: string;
+      citation_count: number; is_oa: number; oa_status: string; oa_url: string; repro_json: string; scrutiny: string; attacks_survived: number;
+    }>("SELECT * FROM catalog_works WHERE openalex_id = ?", [id]);
+    if (!work) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    const repro = JSON.parse(work.repro_json || "[]") as { source: string; url: string }[];
+    const local = work.doi ? await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", [work.doi]) : undefined;
+    const status = t(locale, `scrutiny_${work.scrutiny}` as "scrutiny_untouched");
+    const survived = work.scrutiny === "survived" ? ` (${work.attacks_survived})` : "";
+    const body = `<p class="meta">${escapeHtml(work.domain_name)} · ${escapeHtml(work.field_name)} · ${escapeHtml(work.subfield)} · ${escapeHtml(work.topic_name)}</p>
+      <p class="meta">${escapeHtml(work.journal)} ${work.year ?? ""} · ${escapeHtml(work.institution)} ${escapeHtml(work.country)} · ${escapeHtml(work.language)}</p>
+      <p><span class="num">${work.citation_count}</span> ${escapeHtml(t(locale, "citations"))} · ${work.is_oa ? `OA ${escapeHtml(work.oa_status)}` : "Closed"}</p>
+      <p class="status">${escapeHtml(status)}${survived}</p>
+      ${work.doi ? `<p><a href="https://doi.org/${escapeHtml(work.doi)}">doi:${escapeHtml(work.doi)}</a></p>` : ""}
+      ${repro.length ? `<ul class="index">${repro.map((link) => `<li>${escapeHtml(link.source)} <a href="${escapeHtml(link.url)}">${escapeHtml(link.url)}</a></li>`).join("")}</ul>` : `<p class="quiet">${locale === "es" ? "Sin paquete en Zenodo, OSF, Dryad, Dataverse u openICPSR." : "No Zenodo, OSF, Dryad, Dataverse, or openICPSR package on the OpenAlex record."}</p>`}
+      <p>${local ? `<a class="button" href="/p/${local.id}">${escapeHtml(t(locale, "critiques"))}</a>` : work.doi ? `<a class="button" href="/papers/new?doi=${encodeURIComponent(work.doi)}">${escapeHtml(t(locale, "challenge"))}</a>` : ""}</p>`;
+    return page(c, user, locale, {
+      title: work.title,
+      description: `${work.field_name}. ${status}. ${work.citation_count} citations.`,
+      body: simplePage(work.title, body),
+      image: `${origin(c)}/img/p/${work.openalex_id}/og.png?lang=${locale}`,
+    });
+  }
+
+  async function trail(critique: CritiqueRow) {
+    const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
+    if (!paper) return;
+    await queueAuthorNotices(db, paper, critique.id, now());
+    if (critique.kind !== "author_reply" && critique.status !== "verified") return;
+    const locale: Locale = critique.locale === "es" ? "es" : "en";
+    const kind = critique.kind === "author_reply" ? "author_reply" : "demonstrated";
+    await queueShareDraft(db, {
+      userId: critique.author_id,
+      critiqueId: critique.id,
+      kind,
+      locale,
+      body: draftBody(locale, kind, paper.title, `${deps.env.baseUrl ?? ""}/c/${critique.id}`),
+      now: now(),
+    });
+  }
+
+  return app;
+
+  function cText(body: string, type: string) {
+    return new Response(body, { headers: { "content-type": `${type}; charset=utf-8`, "cache-control": "public, max-age=60" } });
+  }
+}
+
+function escapeXml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export { runDaily };

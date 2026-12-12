@@ -1,0 +1,38 @@
+{
+  "name": "refuted",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Refuted — reproducible post-publication scrutiny at refuted.science.",
+  "scripts": {
+    "dev": "ALLOW_DEV_LOGIN=1 REPRO_RUNNER=local tsx src/node.ts",
+    "start": "tsx src/node.ts",
+    "seed": "tsx src/seed.ts",
+    "job:daily": "tsx src/jobs/cli.ts",
+    "validate": "tsx src/cli/validate.ts",
+    "test": "vitest run",
+    "e2e": "vitest run test/e2e-agent.test.ts",
+    "typecheck": "tsc --noEmit",
+    "dev:worker": "wrangler dev",
+    "migrate:local": "wrangler d1 migrations apply refuted --local",
+    "deploy": "wrangler deploy",
+    "deploy:dry": "wrangler deploy --dry-run --outdir dist/worker",
+    "sandbox": "tsx src/runner/sandbox-cli.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@resvg/resvg-js": "^2.6.2",
+    "hono": "^5.0.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}
