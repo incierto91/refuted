@@ -97,7 +97,7 @@ export async function timeline(db: Db, input: {
        FROM critiques c
        JOIN users u ON u.id = c.author_id
        JOIN papers p ON p.id = c.paper_id
-       WHERE c.kind = 'critique' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0
+       WHERE c.kind = 'critique' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0 AND u.is_demo = 0
          AND (? IS NULL OR c.created_at < ?)
          AND (? = 0 OR EXISTS (
            SELECT 1 FROM follows f WHERE f.user_id = ? AND (

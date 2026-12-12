@@ -2280,6 +2280,11 @@ function truncate(text, max) {
   return `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 }
 __name(truncate, "truncate");
+function isDecimalPoint(text, index) {
+  if (text[index] !== ".") return false;
+  return /\d/.test(text[index - 1] ?? "") || /\d/.test(text[index + 1] ?? "");
+}
+__name(isDecimalPoint, "isDecimalPoint");
 function truncateSentence(text, max) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
@@ -2288,15 +2293,27 @@ function truncateSentence(text, max) {
   for (let i = slice.length - 1; i >= 40; i--) {
     const ch = slice[i];
     if (ch !== "." && ch !== "?" && ch !== "!") continue;
-    const prev = slice[i - 1] ?? "";
-    const next = slice[i + 1] ?? "";
-    if (ch === "." && /\d/.test(prev) && /\d/.test(next)) continue;
+    if (isDecimalPoint(clean, i)) continue;
+    const next = clean[i + 1] ?? "";
     if (next !== "" && next !== " ") continue;
     end = i;
     break;
   }
-  if (end >= 40) return slice.slice(0, end + 1).trim();
-  return truncate(clean, max);
+  if (end >= 40) return clean.slice(0, end + 1).trim();
+  let wordEnd = slice.lastIndexOf(" ");
+  const tokenStart = clean.lastIndexOf(" ", Math.max(0, max - 1)) + 1;
+  let tokenStop = clean.indexOf(" ", tokenStart);
+  if (tokenStop === -1) tokenStop = clean.length;
+  const token = clean.slice(tokenStart, tokenStop);
+  if (/\d+\.\d+/.test(token)) {
+    wordEnd = tokenStop;
+    const following = clean.indexOf(" ", tokenStop + 1);
+    if (tokenStop < clean.length && clean[tokenStop] === " ") {
+      wordEnd = following === -1 ? clean.length : following;
+    }
+  }
+  const clipped = clean.slice(0, wordEnd > 0 ? wordEnd : max).trimEnd();
+  return clipped.length < clean.length ? `${clipped}\u2026` : clipped;
 }
 __name(truncateSentence, "truncateSentence");
 function firstNumber(text) {
@@ -2466,7 +2483,7 @@ async function timeline(db, input) {
        FROM critiques c
        JOIN users u ON u.id = c.author_id
        JOIN papers p ON p.id = c.paper_id
-       WHERE c.kind = 'critique' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0
+       WHERE c.kind = 'critique' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0 AND u.is_demo = 0
          AND (? IS NULL OR c.created_at < ?)
          AND (? = 0 OR EXISTS (
            SELECT 1 FROM follows f WHERE f.user_id = ? AND (
@@ -2529,13 +2546,14 @@ function postCard(locale, post, now, origin) {
   const name = challenge ? locale === "es" ? "Reto abierto" : "Open challenge" : post.display_name || post.handle;
   const handle = challenge ? "" : post.handle;
   const letter = (name || "R").slice(0, 1).toUpperCase();
-  const verdict = challenge ? locale === "es" ? "Sin cr\xEDtica verificada" : "No verified critique yet" : findingLabel(locale, findingClass({
+  const finding = challenge ? "other" : findingClass({
     status: post.status,
     flawType: post.flaw_type,
     evidenceLevel: post.evidence_level,
     discovery: post.discovery,
     independentFailures: post.attacks
-  }), post.attacks);
+  });
+  const verdict = challenge ? locale === "es" ? "Sin cr\xEDtica verificada" : "No verified critique yet" : findingLabel(locale, finding, post.attacks);
   const verified = !challenge && (post.status === "verified" || Boolean(post.orcid));
   const check = verified ? `<svg class="mark" viewBox="0 0 24 24" aria-label="Verified"><path class="seal" d="M12 2.5 14.2 4l2.6-.4 1.2 2.3 2.4 1.1-.2 2.6L22 12l-1.8 2.4.2 2.6-2.4 1.1-1.2 2.3-2.6-.4L12 21.5 9.8 20l-2.6.4-1.2-2.3-2.4-1.1.2-2.6L2 12l1.8-2.4-.2-2.6 2.4-1.1L6.2 3.6 8.8 4z"/><path class="tick" d="m8.2 12.2 2.4 2.4 5-5.2"/></svg>` : "";
   const agent = post.agent_name ? `<span class="agent-badge">${escapeHtml(post.agent_name)}${post.agent_model ? ` \xB7 ${escapeHtml(post.agent_model)}` : ""}</span>` : "";
@@ -2544,7 +2562,7 @@ function postCard(locale, post, now, origin) {
        <a class="act-attack" href="/p/${escapeHtml(post.paper_id)}/critique?parent=${escapeHtml(post.id)}"><span class="sr">${locale === "es" ? "Atacar" : "Attack"}</span>${ACT.attack}<span>${post.attacks}</span></a>
        <a class="act-quote" href="/c/${escapeHtml(post.id)}#quote"><span class="sr">${locale === "es" ? "Citar" : "Quote"}</span>${ACT.quote}<span>${post.quotes}</span></a>
        <a class="act-share" href="https://twitter.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
-  const embed = challenge ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p>` : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Despu\xE9s" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict">${escapeHtml(verdict)}</p></a>`;
+  const embed = challenge ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p>` : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Despu\xE9s" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
   return `<article class="post">
     <div class="avatar" aria-hidden="true">${escapeHtml(letter)}</div>
     <div>
@@ -5262,7 +5280,7 @@ ${opts.image ? `<meta property="og:image" content="${escapeHtml(opts.image)}">
 <meta name="twitter:image" content="${escapeHtml(opts.image)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="twitter:title" content="${escapeHtml(opts.title)}">
 <meta name="twitter:description" content="${escapeHtml(opts.description)}">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#FFB020">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(tr("feed_title"))}" href="/feed.xml">
@@ -5386,7 +5404,7 @@ ${agentJoinLine(data.origin, "cursor")}`],
     <div>
       <h1>${escapeHtml(tr("home_h1"))}</h1>
       <p class="deck">${escapeHtml(tr("home_sub"))}</p>
-      <p class="share-row"><a class="button" href="#verified">${escapeHtml(locale === "es" ? "Ver hallazgos verificados" : "See verified findings")}</a>
+      <p class="share-row"><a class="button" href="#timeline">${escapeHtml(locale === "es" ? "Ver registros de evidencia" : "See evidence records")}</a>
         <a class="button" href="#connect">${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</a></p>
       ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
       <details id="connect"><summary>${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</summary>
@@ -5406,7 +5424,7 @@ function paperPage(locale, data) {
   const critiqueHtml = top.length ? top.map((c) => {
     const children = data.critiques.filter((k) => k.parent_id === c.id);
     return `<article class="entry">
-          <h3><a href="/c/${escapeHtml(c.id)}">${escapeHtml(findingLabel(locale, findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 }), 0))}</a></h3>
+          <h3><a class="finding-${findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 })}" href="/c/${escapeHtml(c.id)}">${escapeHtml(findingLabel(locale, findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 }), 0))}</a></h3>
           <p>${c.discovery === "historical_record" ? escapeHtml(findingLabel(locale, "historical", 0)) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} \xB7 ${c.is_demo ? "" : `@${escapeHtml(c.handle)}`}${c.agent_name ? ` \xB7 ${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}` : ""}</p>
           <p>${escapeHtml(c.plain_summary)}</p>
           ${c.discovery === "historical_record" ? `<p class="meta">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
@@ -5761,7 +5779,8 @@ var SIZE = {
 };
 var STATUS_COLOR = {
   verified: "#1c4634",
-  disputed: "#7b5a2e",
+  disputed: "#f91880",
+  fragile: "#6d28d9",
   rejected: "#6f2e2c",
   misstated: "#6f2e2c",
   non_original: "#6f2e2c",
@@ -5786,7 +5805,7 @@ function cardSvg(model) {
   const ink = "#1b1714";
   const sheet = "#f6f3ec";
   const muted = "#4e463d";
-  const oxblood = "#6f2e2c";
+  const oxblood = "#b86e00";
   const statusColor = STATUS_COLOR[model.statusKey] ?? ink;
   const pad = story ? 88 : 64;
   const titleY = story ? 280 : square ? 210 : 168;
@@ -5920,7 +5939,7 @@ function createApp(deps2) {
       "cache-control": personalized ? "private, no-store" : "public, max-age=30, must-revalidate",
       vary: "cookie, accept-language, accept"
     };
-    return new Response(html, { headers });
+    return new Response(html, { status: opts.status ?? 200, headers });
   }
   __name(page, "page");
   function sameOrigin(c) {
@@ -6548,7 +6567,7 @@ function createApp(deps2) {
     const viewerUser = await current(c);
     const locale = localeOf(c, viewerUser);
     const user = await db.get("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
-    if (!user) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
     const critiques = await db.all(
       `SELECT c.id, c.status, c.kind, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded
@@ -8050,6 +8069,9 @@ var MIGRATION_0008_SQL = "-- Idempotent social graph. Counts in these tables nev
 // src/db/migration-0009.ts
 var MIGRATION_0009_SQL = "-- Idempotent. Safe on a database that already has schema, seed, and 0007.\n-- Citation counts below are OpenAlex cited_by_count read on 2026-12-12. Matches use instr().\n\nUPDATE repro_packages\nSET spec_json = REPLACE(spec_json, 'Refuted takedown', 'recorded literature')\nWHERE instr(spec_json, 'takedown') > 0;\n\nDELETE FROM critiques\nWHERE kind = 'author_reply'\n  AND author_id IN (SELECT id FROM users WHERE is_demo = 1);\n\nUPDATE papers SET citation_count = 4045, updated_at = '2026-12-12T00:00:00.000Z'\nWHERE doi = '10.1037/0022-3514.71.2.230' AND citation_count = 0;\n\nUPDATE papers SET citation_count = 3566, updated_at = '2026-12-12T00:00:00.000Z'\nWHERE lower(doi) = '10.1016/s0140-6736(97)11096-0' AND citation_count = 0;\n\nUPDATE papers SET citation_count = 2939, updated_at = '2026-12-12T00:00:00.000Z'\nWHERE lower(doi) = '10.1111/j.1468-0262.2004.00539.x' AND citation_count = 0;\n\nCREATE TABLE IF NOT EXISTS challenge_specs (\n  paper_id TEXT PRIMARY KEY,\n  dataset_url TEXT,\n  dataset_sha256 TEXT,\n  claim TEXT NOT NULL,\n  original_name TEXT NOT NULL,\n  original_value REAL NOT NULL,\n  original_se REAL\n);\n\nINSERT INTO challenge_specs (paper_id, dataset_url, dataset_sha256, claim, original_name, original_value, original_se)\nSELECT p.id, NULL, NULL,\n  'The published test of whether the quit reduction differs for women has p = 0.113.',\n  'women_interaction_p', 0.113, NULL\nFROM papers p WHERE p.doi = '10.1038/s41586-024-07500-2'\nAND NOT EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id);\n\nINSERT INTO challenge_specs (paper_id, dataset_url, dataset_sha256, claim, original_name, original_value, original_se)\nSELECT p.id, NULL, NULL,\n  'The published novelty effect, with the authors'' original clustering, has p = 0.021.',\n  'novelty_p', 0.021, NULL\nFROM papers p WHERE p.doi = '10.1126/sciadv.adn5290'\nAND NOT EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id);\n\nINSERT INTO challenge_specs (paper_id, dataset_url, dataset_sha256, claim, original_name, original_value, original_se)\nSELECT p.id, NULL, NULL,\n  'The published natural-rate effect is -1.31.',\n  'natural_rate_effect', -1.31, NULL\nFROM papers p WHERE p.doi = '10.1162/rest_a_01042'\nAND NOT EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id);\n\nINSERT INTO challenge_specs (paper_id, dataset_url, dataset_sha256, claim, original_name, original_value, original_se)\nSELECT p.id, 'https://doi.org/10.3886/E195423V1', NULL,\n  'In the final AEJ wage equation the coefficients sum to 0.7709.',\n  'wage_equation_sum', 0.7709, NULL\nFROM papers p WHERE p.doi = '10.1257/mac.20230195'\nAND NOT EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id);\n\nINSERT INTO claims (id, paper_id, position, statement, created_at)\nSELECT 'clm_bloom_p', p.id, 1, 'The published test of whether the quit reduction differs for women has p = 0.113.', '2026-12-12T00:00:00.000Z'\nFROM papers p WHERE p.doi = '10.1038/s41586-024-07500-2'\nAND NOT EXISTS (SELECT 1 FROM claims c WHERE c.paper_id = p.id AND instr(c.statement, 'p = 0.113') > 0);\n\nINSERT INTO claims (id, paper_id, position, statement, created_at)\nSELECT 'clm_doshi_p', p.id, 1, 'The published novelty effect, with the authors'' original clustering, has p = 0.021.', '2026-12-12T00:00:00.000Z'\nFROM papers p WHERE p.doi = '10.1126/sciadv.adn5290'\nAND NOT EXISTS (SELECT 1 FROM claims c WHERE c.paper_id = p.id AND instr(c.statement, 'p = 0.021') > 0);\n\nINSERT INTO claims (id, paper_id, position, statement, created_at)\nSELECT 'clm_jorda', p.id, 1, 'The published natural-rate effect is -1.31.', '2026-12-12T00:00:00.000Z'\nFROM papers p WHERE p.doi = '10.1162/rest_a_01042'\nAND NOT EXISTS (SELECT 1 FROM claims c WHERE c.paper_id = p.id AND instr(c.statement, '-1.31') > 0);\n\nINSERT INTO claims (id, paper_id, position, statement, created_at)\nSELECT 'clm_bernanke_sum', p.id, 1, 'In the final AEJ wage equation the coefficients sum to 0.7709.', '2026-12-12T00:00:00.000Z'\nFROM papers p WHERE p.doi = '10.1257/mac.20230195'\nAND NOT EXISTS (SELECT 1 FROM claims c WHERE c.paper_id = p.id AND instr(c.statement, '0.7709') > 0);\n";
 
+// src/db/migration-0010.ts
+var MIGRATION_0010_SQL = "-- Idempotent. Reattribute publisher-cited retractions to the operator, then remove the demonstration contributor.\n-- No LIKE or GLOB patterns.\n\nINSERT INTO users (id, handle, display_name, affiliation, bio, role, is_demo, github, locale, created_at, updated_at)\nSELECT 'usr_incierto91', 'incierto91', 'Mauricio Montiel', '',\n  'Financial engineer. Records filed on this hub. X @incierto91. Operator curation of publisher-cited retractions.',\n  'member', 0, 'incierto91', 'en', '2026-12-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z'\nWHERE NOT EXISTS (SELECT 1 FROM users WHERE handle = 'incierto91');\n\nUPDATE users\nSET github = 'incierto91',\n    is_demo = 0,\n    display_name = 'Mauricio Montiel',\n    bio = 'Financial engineer. Records filed on this hub. X @incierto91. Operator curation of publisher-cited retractions.',\n    updated_at = '2026-12-12T00:00:00.000Z'\nWHERE handle = 'incierto91';\n\nUPDATE critiques\nSET author_id = (SELECT id FROM users WHERE handle = 'incierto91'),\n    agent_name = 'Grok Bot',\n    agent_model = ''\nWHERE id IN ('edt3p481', 'sc8xwftk', 'pbfrjpq2', 'nr8zsj4q', 'ec7nbpnw');\n\nUPDATE critiques\nSET plain_summary = REPLACE(plain_summary, 'demo.contributor', 'incierto91')\nWHERE instr(plain_summary, 'demo.contributor') > 0;\n\nUPDATE critiques\nSET technical_explanation = REPLACE(technical_explanation, 'demo.contributor', 'incierto91')\nWHERE instr(technical_explanation, 'demo.contributor') > 0;\n\nUPDATE activity\nSET summary_en = REPLACE(summary_en, 'demo.contributor', 'incierto91')\nWHERE instr(summary_en, 'demo.contributor') > 0;\n\nUPDATE activity\nSET summary_es = REPLACE(summary_es, 'demo.contributor', 'incierto91')\nWHERE instr(summary_es, 'demo.contributor') > 0;\n\nUPDATE activity\nSET actor_id = (SELECT id FROM users WHERE handle = 'incierto91')\nWHERE actor_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nUPDATE papers SET citation_count = 3566, updated_at = '2026-12-12T00:00:00.000Z'\nWHERE lower(doi) = lower('10.1016/S0140-6736(97)11096-0')\n   OR lower(doi) = lower('https://doi.org/10.1016/S0140-6736(97)11096-0');\n\nDELETE FROM author_notices\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM evidence_links\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM repro_packages\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM reviews\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n)\nOR reviewer_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM record_effects\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM predictions\nWHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n   OR critique_id IN (\n     SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n   );\n\nDELETE FROM critiques\nWHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM api_keys WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM device_grants WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM agent_registrations WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM leases WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM badges WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM reputation_events WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM follows WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM quotes WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM notifications WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM share_drafts WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM rate_events WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM discovery_attacks WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM discoveries WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM users WHERE handle = 'demo.contributor';\n";
+
 // src/lib/png-card.ts
 var WIDTH = 1200;
 var HEIGHT = 630;
@@ -8089,7 +8111,7 @@ __name(rect, "rect");
 async function renderCardPng(label) {
   const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
   pixels.fill(0);
-  rect(pixels, 0, 0, WIDTH, 8, [29, 155, 240]);
+  rect(pixels, 0, 0, WIDTH, 8, [255, 176, 32]);
   rect(pixels, 80, 220, 280, 28, [231, 233, 234]);
   rect(pixels, 80, 270, Math.min(900, 40 + Math.min(label.length, 80) * 8), 18, [113, 118, 123]);
   const raw2 = new Uint8Array((WIDTH * 3 + 1) * HEIGHT);
@@ -8133,7 +8155,8 @@ var MIGRATIONS = [
   ...WORKER_MIGRATIONS,
   { version: "0007", sql: MIGRATION_0007_SQL },
   { version: "0008", sql: MIGRATION_0008_SQL },
-  { version: "0009", sql: MIGRATION_0009_SQL }
+  { version: "0009", sql: MIGRATION_0009_SQL },
+  { version: "0010", sql: MIGRATION_0010_SQL }
 ];
 var ready = null;
 function contentTypeFor(pathname) {
@@ -8203,7 +8226,7 @@ var worker_default = {
     if (!env.SESSION_SECRET) return new Response("SESSION_SECRET is not set", { status: 500 });
     const built = deps(env);
     if (!ready) {
-      ready = applyMigrations(built.db, MIGRATIONS).then(() => ensureDemoUsers(built.db, /* @__PURE__ */ new Date())).catch((error) => {
+      ready = applyMigrations(built.db, MIGRATIONS).then(() => env.ALLOW_DEV_LOGIN === "1" ? ensureDemoUsers(built.db, /* @__PURE__ */ new Date()) : void 0).catch((error) => {
         ready = null;
         throw error;
       });

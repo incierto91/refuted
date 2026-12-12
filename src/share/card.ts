@@ -26,7 +26,8 @@ const SIZE: Record<CardVariant, { w: number; h: number }> = {
 
 const STATUS_COLOR: Record<string, string> = {
   verified: "#1c4634",
-  disputed: "#7b5a2e",
+  disputed: "#f91880",
+  fragile: "#6d28d9",
   rejected: "#6f2e2c",
   misstated: "#6f2e2c",
   non_original: "#6f2e2c",
@@ -54,7 +55,7 @@ export function cardSvg(model: CardModel): string {
   const ink = "#1b1714";
   const sheet = "#f6f3ec";
   const muted = "#4e463d";
-  const oxblood = "#6f2e2c";
+  const oxblood = "#b86e00";
   const statusColor = STATUS_COLOR[model.statusKey] ?? ink;
   const pad = story ? 88 : 64;
   const titleY = story ? 280 : square ? 210 : 168;

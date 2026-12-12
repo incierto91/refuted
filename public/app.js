@@ -5,7 +5,7 @@ const themeMeta = document.querySelector('meta[name="theme-color"]');
 function paint(theme) {
   if (theme === "light") document.documentElement.dataset.theme = "light";
   else delete document.documentElement.dataset.theme;
-  if (themeMeta) themeMeta.setAttribute("content", theme === "light" ? "#ffffff" : "#000000");
+  if (themeMeta) themeMeta.setAttribute("content", theme === "light" ? "#B86E00" : "#FFB020");
   const toggle = document.querySelector("[data-theme-toggle]");
   if (toggle) toggle.textContent = theme === "light" ? toggle.getAttribute("data-dark") || "Dark" : toggle.getAttribute("data-light") || "Light";
 }

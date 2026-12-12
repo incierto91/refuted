@@ -13,11 +13,10 @@ import { mkdirSync } from "node:fs";
 
 const dataDir = path.resolve("data");
 mkdirSync(dataDir, { recursive: true });
+const allowDev = process.env.ALLOW_DEV_LOGIN === "1";
 const db = openSqlite(process.env.REFUTED_DB ?? path.join(dataDir, "refuted.db"));
 await bootDb(db);
-await ensureDemoUsers(db, new Date());
-
-const allowDev = process.env.ALLOW_DEV_LOGIN === "1";
+if (allowDev) await ensureDemoUsers(db, new Date());
 const runnerName = process.env.REPRO_RUNNER ?? (allowDev ? "local" : "cloud");
 const deps: Deps = {
   db,

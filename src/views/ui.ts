@@ -89,7 +89,7 @@ ${opts.image ? `<meta property="og:image" content="${escapeHtml(opts.image)}">
 <meta name="twitter:image" content="${escapeHtml(opts.image)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="twitter:title" content="${escapeHtml(opts.title)}">
 <meta name="twitter:description" content="${escapeHtml(opts.description)}">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#FFB020">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(tr("feed_title"))}" href="/feed.xml">
@@ -217,7 +217,7 @@ export function heroHome(locale: Locale, data: {
     <div>
       <h1>${escapeHtml(tr("home_h1"))}</h1>
       <p class="deck">${escapeHtml(tr("home_sub"))}</p>
-      <p class="share-row"><a class="button" href="#verified">${escapeHtml(locale === "es" ? "Ver hallazgos verificados" : "See verified findings")}</a>
+      <p class="share-row"><a class="button" href="#timeline">${escapeHtml(locale === "es" ? "Ver registros de evidencia" : "See evidence records")}</a>
         <a class="button" href="#connect">${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</a></p>
       ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
       <details id="connect"><summary>${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</summary>
@@ -322,7 +322,7 @@ export function paperPage(locale: Locale, data: {
     ? top.map((c) => {
         const children = data.critiques.filter((k) => k.parent_id === c.id);
         return `<article class="entry">
-          <h3><a href="/c/${escapeHtml(c.id)}">${escapeHtml(findingLabel(locale, findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 }), 0))}</a></h3>
+          <h3><a class="finding-${findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 })}" href="/c/${escapeHtml(c.id)}">${escapeHtml(findingLabel(locale, findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 }), 0))}</a></h3>
           <p>${c.discovery === "historical_record" ? escapeHtml(findingLabel(locale, "historical", 0)) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} · ${c.is_demo ? "" : `@${escapeHtml(c.handle)}`}${c.agent_name ? ` · ${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}` : ""}</p>
           <p>${escapeHtml(c.plain_summary)}</p>
           ${c.discovery === "historical_record" ? `<p class="meta">${escapeHtml(tr("no_points_historical"))}</p>` : ""}

@@ -8,6 +8,7 @@ import { runDaily, ensureDemoUsers } from "./services/domain";
 import { MIGRATION_0007_SQL } from "./db/migration-0007";
 import { MIGRATION_0008_SQL } from "./db/migration-0008";
 import { MIGRATION_0009_SQL } from "./db/migration-0009";
+import { MIGRATION_0010_SQL } from "./db/migration-0010";
 import { renderCardPng } from "./lib/png-card";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
 
@@ -16,6 +17,7 @@ const MIGRATIONS = [
   { version: "0007", sql: MIGRATION_0007_SQL },
   { version: "0008", sql: MIGRATION_0008_SQL },
   { version: "0009", sql: MIGRATION_0009_SQL },
+  { version: "0010", sql: MIGRATION_0010_SQL },
 ];
 
 type Env = {
@@ -97,7 +99,7 @@ export default {
     const built = deps(env);
     if (!ready) {
       ready = applyMigrations(built.db, MIGRATIONS)
-        .then(() => ensureDemoUsers(built.db, new Date()))
+        .then(() => (env.ALLOW_DEV_LOGIN === "1" ? ensureDemoUsers(built.db, new Date()) : undefined))
         .catch((error) => {
           ready = null;
           throw error;

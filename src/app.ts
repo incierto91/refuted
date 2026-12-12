@@ -181,7 +181,7 @@ export function createApp(deps: Deps) {
     c: { req: { url: string; header: (n: string) => string | undefined } },
     user: UserRow | null,
     locale: Locale,
-    opts: { title: string; description: string; body: string; image?: string; jsonLd?: unknown; rail?: string },
+    opts: { title: string; description: string; body: string; image?: string; jsonLd?: unknown; rail?: string; status?: number },
   ) {
     const path = new URL(c.req.url).pathname + new URL(c.req.url).search;
     const canonical = `${origin(c)}${new URL(c.req.url).pathname}`;
@@ -203,7 +203,7 @@ export function createApp(deps: Deps) {
       "cache-control": personalized ? "private, no-store" : "public, max-age=30, must-revalidate",
       vary: "cookie, accept-language, accept",
     };
-    return new Response(html, { headers });
+    return new Response(html, { status: opts.status ?? 200, headers });
   }
   function sameOrigin(c: { req: { url: string; header: (n: string) => string | undefined } }) {
     const header = c.req.header("origin");
@@ -889,7 +889,7 @@ export function createApp(deps: Deps) {
     const viewerUser = await current(c);
     const locale = localeOf(c, viewerUser);
     const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
-    if (!user) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!user || user.is_demo) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
     const critiques = await db.all<{ id: string; status: string; kind: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }>(
       `SELECT c.id, c.status, c.kind, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded

@@ -123,7 +123,12 @@ export function truncate(text: string, max: number): string {
   return `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
-/** Cut at the last sentence end that fits, so Open Graph text does not stop mid-sentence. */
+function isDecimalPoint(text: string, index: number): boolean {
+  if (text[index] !== ".") return false;
+  return /\d/.test(text[index - 1] ?? "") || /\d/.test(text[index + 1] ?? "");
+}
+
+/** Cut on a sentence end, or on a word boundary. A decimal point such as 2.2 is never a cut. */
 export function truncateSentence(text: string, max: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
@@ -132,15 +137,27 @@ export function truncateSentence(text: string, max: number): string {
   for (let i = slice.length - 1; i >= 40; i--) {
     const ch = slice[i];
     if (ch !== "." && ch !== "?" && ch !== "!") continue;
-    const prev = slice[i - 1] ?? "";
-    const next = slice[i + 1] ?? "";
-    if (ch === "." && /\d/.test(prev) && /\d/.test(next)) continue;
+    if (isDecimalPoint(clean, i)) continue;
+    const next = clean[i + 1] ?? "";
     if (next !== "" && next !== " ") continue;
     end = i;
     break;
   }
-  if (end >= 40) return slice.slice(0, end + 1).trim();
-  return truncate(clean, max);
+  if (end >= 40) return clean.slice(0, end + 1).trim();
+  let wordEnd = slice.lastIndexOf(" ");
+  const tokenStart = clean.lastIndexOf(" ", Math.max(0, max - 1)) + 1;
+  let tokenStop = clean.indexOf(" ", tokenStart);
+  if (tokenStop === -1) tokenStop = clean.length;
+  const token = clean.slice(tokenStart, tokenStop);
+  if (/\d+\.\d+/.test(token)) {
+    wordEnd = tokenStop;
+    const following = clean.indexOf(" ", tokenStop + 1);
+    if (tokenStop < clean.length && clean[tokenStop] === " ") {
+      wordEnd = following === -1 ? clean.length : following;
+    }
+  }
+  const clipped = clean.slice(0, wordEnd > 0 ? wordEnd : max).trimEnd();
+  return clipped.length < clean.length ? `${clipped}…` : clipped;
 }
 
 export function firstNumber(text: string): number | null {

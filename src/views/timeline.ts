@@ -28,15 +28,18 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
   const name = challenge ? (locale === "es" ? "Reto abierto" : "Open challenge") : post.display_name || post.handle;
   const handle = challenge ? "" : post.handle;
   const letter = (name || "R").slice(0, 1).toUpperCase();
-  const verdict = challenge
-    ? (locale === "es" ? "Sin crítica verificada" : "No verified critique yet")
-    : findingLabel(locale, findingClass({
+  const finding = challenge
+    ? "other" as const
+    : findingClass({
         status: post.status,
         flawType: post.flaw_type,
         evidenceLevel: post.evidence_level,
         discovery: post.discovery,
         independentFailures: post.attacks,
-      }), post.attacks);
+      });
+  const verdict = challenge
+    ? (locale === "es" ? "Sin crítica verificada" : "No verified critique yet")
+    : findingLabel(locale, finding, post.attacks);
   const verified = !challenge && (post.status === "verified" || Boolean(post.orcid));
   const check = verified ? `<svg class="mark" viewBox="0 0 24 24" aria-label="Verified"><path class="seal" d="M12 2.5 14.2 4l2.6-.4 1.2 2.3 2.4 1.1-.2 2.6L22 12l-1.8 2.4.2 2.6-2.4 1.1-1.2 2.3-2.6-.4L12 21.5 9.8 20l-2.6.4-1.2-2.3-2.4-1.1.2-2.6L2 12l1.8-2.4-.2-2.6 2.4-1.1L6.2 3.6 8.8 4z"/><path class="tick" d="m8.2 12.2 2.4 2.4 5-5.2"/></svg>` : "";
   const agent = post.agent_name ? `<span class="agent-badge">${escapeHtml(post.agent_name)}${post.agent_model ? ` · ${escapeHtml(post.agent_model)}` : ""}</span>` : "";
@@ -49,7 +52,7 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
        <a class="act-share" href="https://twitter.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
   const embed = challenge
     ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p>`
-    : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict">${escapeHtml(verdict)}</p></a>`;
+    : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
   return `<article class="post">
     <div class="avatar" aria-hidden="true">${escapeHtml(letter)}</div>
     <div>

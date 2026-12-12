@@ -39,7 +39,7 @@ function rect(pixels: Uint8Array, x: number, y: number, w: number, h: number, co
 export async function renderCardPng(label: string): Promise<Uint8Array> {
   const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
   pixels.fill(0);
-  rect(pixels, 0, 0, WIDTH, 8, [29, 155, 240]);
+  rect(pixels, 0, 0, WIDTH, 8, [255, 176, 32]);
   rect(pixels, 80, 220, 280, 28, [231, 233, 234]);
   rect(pixels, 80, 270, Math.min(900, 40 + Math.min(label.length, 80) * 8), 18, [113, 118, 123]);
   const raw = new Uint8Array((WIDTH * 3 + 1) * HEIGHT);

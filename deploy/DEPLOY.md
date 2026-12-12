@@ -21,9 +21,9 @@ Token permission: D1 Write. Copy `result.uuid` and put it in `metadata.json` at 
 
 ## 2. Apply schema, then seed, then the attribution update
 
-Migration order on a fresh database: `d1/schema.sql` (0001 through 0006), `d1/seed.sql`, `d1/0007_attribution.sql`, `d1/0008_social.sql`, `d1/0009_audit.sql`.
+Migration order on a fresh database: `d1/schema.sql` (0001 through 0006), `d1/seed.sql`, `d1/0007_attribution.sql`, `d1/0008_social.sql`, `d1/0009_audit.sql`, `d1/0010_operator_records.sql`.
 
-The live database `refuted-prod` (`d8a3fb8a-c3d4-4407-9c20-15468c26545d`) already has schema, seed, and `0007`. Apply `d1/0008_social.sql`, then `d1/0009_audit.sql`. Do not reapply schema or seed.
+The live database `refuted-prod` (`d8a3fb8a-c3d4-4407-9c20-15468c26545d`) already has schema, seed, `0007`, `0008`, and `0009`. Apply `d1/0010_operator_records.sql` only. Do not reapply schema or seed.
 
 `0008` creates follows, quotes, and notifications and refreshes the `@incierto91` profile. `0009` labels historical records, stores the four open-challenge claims, and sets the OpenAlex citation counts that were verified. Neither file uses a `LIKE` or `GLOB` pattern longer than 50 bytes.
 
@@ -43,9 +43,9 @@ The query API takes one statement per call. This posts every statement in a file
 ```bash
 ACCOUNT=280c1842b6b083371462e84c76de5a82
 DB_ID=d8a3fb8a-c3d4-4407-9c20-15468c26545d
-# Live database: d1/0008_social.sql then d1/0009_audit.sql.
-# Fresh database: d1/schema.sql d1/seed.sql d1/0007_attribution.sql d1/0008_social.sql d1/0009_audit.sql
-python3 - "$ACCOUNT" "$DB_ID" d1/0008_social.sql d1/0009_audit.sql << 'PY'
+# Live database: d1/0010_operator_records.sql
+# Fresh database: d1/schema.sql d1/seed.sql d1/0007_attribution.sql d1/0008_social.sql d1/0009_audit.sql d1/0010_operator_records.sql
+python3 - "$ACCOUNT" "$DB_ID" d1/0010_operator_records.sql << 'PY'
 import json, os, sys, urllib.request
 account, db_id, *files = sys.argv[1:]
 token = os.environ["CLOUDFLARE_API_TOKEN"]
@@ -133,7 +133,7 @@ curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371
 
 `main_module` is `worker.js`. Bindings in that metadata are `DB` (`d1`), `ASSETS` (`assets`), and the plain text vars `BASE_URL` (`https://refuted.science`), `ALLOW_DEV_LOGIN` (`0`), `OPENALEX_MAILTO` (`openalex@refuted.science`).
 
-`metadata.json` sets `keep_bindings` to `["SESSION_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]`. The script PUT must include that. Without it, Cloudflare drops secret bindings on every upload. `SESSION_SECRET` (`secret_text`) is required or the Worker returns 500. `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are required for sign-in. Put each one with the secrets API, type `secret_text`. Optional later: `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, and `ORCID_BASE` (sandbox host). Callbacks are `https://refuted.science/auth/github/callback` and `https://refuted.science/auth/orcid/callback`.
+`metadata.json` sets `keep_bindings` to `["secret_text"]`. Cloudflare expects binding types there, not binding names. A list of names such as `SESSION_SECRET` is rejected with HTTP 400. `secret_text` keeps every secret already on the script, including `SESSION_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET`. Without `keep_bindings`, the script PUT drops those secrets and the Worker returns 500 until they are put again. `SESSION_SECRET` is required. `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are required for sign-in. Put each one with the secrets API, type `secret_text`. Optional later: `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, and `ORCID_BASE` (sandbox host). Callbacks are `https://refuted.science/auth/github/callback` and `https://refuted.science/auth/orcid/callback`.
 
 `assets.config.run_worker_first` is true, matching `wrangler.jsonc`. The Worker sets `Content-Type` from the path extension for css, js, svg, ttf, woff2, png, and json. Assets must not be left as `application/octet-stream`.
 
