@@ -4,6 +4,7 @@ import { openSqlite } from "../src/db/sqlite";
 import { bootDb } from "../src/boot";
 import { CloudReproRunner } from "../src/runner/cloud";
 import { hashPassword, verifyPassword } from "../src/lib/password";
+import { mergeUserInto } from "../src/lib/merge-accounts";
 
 async function makeApp(extraEnv: Record<string, unknown> = {}) {
   const db = openSqlite(":memory:");
@@ -128,5 +129,28 @@ describe("global multi-provider authentication", () => {
     const xLoc = x.headers.get("location") ?? "";
     expect(xLoc).toContain("https://twitter.com/i/oauth2/authorize");
     expect(xLoc).toContain("code_challenge_method=S256");
+  });
+
+  test("mergeUserInto transfers provider identities and reputation and deletes duplicate user", async () => {
+    const db = openSqlite(":memory:");
+    await bootDb(db);
+    const ts = "2026-12-12T15:00:00.000Z";
+    await db.run(
+      "INSERT INTO users (id, handle, display_name, github, country, reputation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ["u_primary", "primary_u", "Primary User", "primgh", "Mexico", 12, ts, ts],
+    );
+    await db.run(
+      "INSERT INTO users (id, handle, display_name, email, google_sub, reputation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ["u_dup", "dup_u", "Primary User", "prim@example.com", "g-sub-123", 3, ts, ts],
+    );
+    const ok = await mergeUserInto(db, "u_primary", "u_dup", new Date(ts));
+    expect(ok).toBe(true);
+    const merged = await db.get<{ github: string; google_sub: string; email: string; reputation: number }>("SELECT github, google_sub, email, reputation FROM users WHERE id = ?", ["u_primary"]);
+    expect(merged?.github).toBe("primgh");
+    expect(merged?.google_sub).toBe("g-sub-123");
+    expect(merged?.email).toBe("prim@example.com");
+    expect(merged?.reputation).toBe(15);
+    const gone = await db.get<{ id: string }>("SELECT id FROM users WHERE id = ?", ["u_dup"]);
+    expect(gone).toBeUndefined();
   });
 });

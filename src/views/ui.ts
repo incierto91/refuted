@@ -703,11 +703,16 @@ export function threadPage(locale: Locale, title: string, posts: string[]): stri
 }
 
 export function profilePage(locale: Locale, data: {
-  user: { handle: string; display_name: string; orcid: string | null; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
+  user: { handle: string; display_name: string; orcid: string | null; github?: string; google_sub?: string | null; x_id?: string | null; country?: string; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
   badges: { badge: string }[];
   critiques: { id: string; status: string; kind?: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }[];
   calibration: number | null;
   editable: boolean;
+  editing?: boolean;
+  notice?: string | null;
+  origin?: string;
+  agents?: { agent_name: string; model_name: string }[];
+  providers?: { google: boolean; github: boolean; x: boolean; orcid: boolean };
   canonical: string;
   blurb: string;
   demonstrated?: number;
@@ -720,54 +725,145 @@ export function profilePage(locale: Locale, data: {
   const tr = (key: MessageKey) => t(locale, key);
   const es = locale === "es";
   const u = data.user;
-  const country = (u as { country?: string }).country ?? "";
+  const country = u.country ?? "";
+  const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
+  const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
+  const hasActivity = findings.length > 0 || (data.demonstrated ?? 0) > 0;
+
   const shareText = es
     ? `Mi hoja de servicio científica en Refuted (@${u.handle}): ${data.demonstrated ?? 0} hallazgos verificados. La ciencia avanza probando qué se rompe:`
     : `My scientific stress-testing record on Refuted (@${u.handle}): ${data.demonstrated ?? 0} verified findings. Science advances by testing what breaks:`;
   const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
-  const edit = data.editable
-    ? `<details style="margin-top:24px"><summary>${escapeHtml(tr("profile_edit"))}</summary>
-        <form method="post" action="/u/${escapeHtml(u.handle)}" style="margin-top:14px">
-          <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
-          <label>${escapeHtml(es ? "País" : "Country")}${countrySelect(locale, country)}</label>
-          <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
-          <button type="submit">${escapeHtml(tr("save"))}</button>
-        </form>
-      </details>`
-    : "";
-  const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
-  const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
-  const list = (rows: typeof data.critiques, empty: string) => rows.length
-    ? `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> <span style="display:flex;gap:8px;align-items:center">${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}${statusEl(locale, c.status)}</span></li>`).join("")}</ul>`
-    : `<p class="quiet">${escapeHtml(empty)}</p>`;
 
-  const pills = [
-    country ? `<span class="pill">${escapeHtml(country)}</span>` : "",
-    u.affiliation ? `<span class="pill">${escapeHtml(u.affiliation)}</span>` : "",
-    u.orcid ? `<a class="pill" href="https://orcid.org/${escapeHtml(u.orcid)}">ORCID</a>` : "",
-  ].filter(Boolean).join("");
+  const noticeText = (() => {
+    if (!data.notice) return "";
+    if (data.notice === "saved") return es ? "Perfil actualizado." : "Profile updated.";
+    if (data.notice === "merged") return es ? "Cuentas vinculadas y fusionadas correctamente sin perder ningún registro." : "Accounts linked and merged cleanly with all records preserved.";
+    if (data.notice.startsWith("linked:")) {
+      const prov = data.notice.slice("linked:".length);
+      return es ? `Cuenta de ${prov} vinculada correctamente a este perfil.` : `${prov} account linked to this profile.`;
+    }
+    return "";
+  })();
+
+  const metaBits: string[] = [`@${u.handle}`];
+  if (country) metaBits.push(country);
+  if (u.affiliation) metaBits.push(u.affiliation);
+  const agentNames = Array.from(new Set((data.agents ?? []).map((a) => a.model_name || a.agent_name).filter(Boolean)));
+
+  const headerActions: string[] = [];
+  if (data.editable) {
+    headerActions.push(
+      data.editing
+        ? `<a class="util-btn" href="/u/${escapeHtml(u.handle)}">${es ? "Cerrar" : "Done"}</a>`
+        : `<a class="util-btn" href="/u/${escapeHtml(u.handle)}?edit=1">${es ? "Editar" : "Edit"}</a>`,
+    );
+  }
+  if (hasActivity) {
+    headerActions.push(`<a class="button sm" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es ? "Compartir huella en X ↗" : "Share on X ↗"}</a>`);
+  }
+
+  const countryPrompt = data.editable && !country && !data.editing
+    ? `<p class="meta" style="margin:10px 0 0"><a href="/u/${escapeHtml(u.handle)}?edit=1">${es ? "+ Añade tu país para puntuar en el ranking mundial" : "+ Add your country to score in world rankings"}</a></p>`
+    : "";
+
+  const provs = data.providers ?? { google: false, github: false, x: false, orcid: false };
+  const linkedItems: string[] = [];
+  if (provs.google) {
+    linkedItems.push(u.google_sub
+      ? `<span class="linked-pill connected">✓ Google</span>`
+      : `<a class="linked-pill" href="/auth/google?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es ? "Vincular Google" : "Link Google"}</a>`);
+  }
+  if (provs.github) {
+    linkedItems.push(u.github
+      ? `<span class="linked-pill connected">✓ GitHub (@${escapeHtml(u.github)})</span>`
+      : `<a class="linked-pill" href="/auth/github?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es ? "Vincular GitHub" : "Link GitHub"}</a>`);
+  }
+  if (provs.x) {
+    linkedItems.push(u.x_id
+      ? `<span class="linked-pill connected">✓ X</span>`
+      : `<a class="linked-pill" href="/auth/x?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es ? "Vincular X" : "Link X"}</a>`);
+  }
+  if (provs.orcid) {
+    linkedItems.push(u.orcid
+      ? `<span class="linked-pill connected">✓ ORCID</span>`
+      : `<a class="linked-pill" href="/auth/orcid?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es ? "Vincular ORCID" : "Link ORCID"}</a>`);
+  }
+
+  const editPanel = data.editable && data.editing
+    ? `<section class="edit-panel">
+        <h2>${escapeHtml(es ? "Editar perfil" : "Edit profile")}</h2>
+        <form method="post" action="/u/${escapeHtml(u.handle)}">
+          <div class="field-row">
+            <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}" placeholder="${es ? "Universidad, lab o Independiente" : "University, lab, or Independent"}"></label>
+            <label>${escapeHtml(es ? "País" : "Country")}${countrySelect(locale, country)}</label>
+          </div>
+          <label>${escapeHtml(tr("bio"))}<textarea name="bio" placeholder="${es ? "Una línea sobre lo que investigas o pones a prueba." : "One line on what you test or research."}">${escapeHtml(u.bio)}</textarea></label>
+          <div class="edit-footer">
+            <button class="button sm" type="submit">${escapeHtml(es ? "Guardar cambios" : "Save changes")}</button>
+            <a class="util-btn" href="/u/${escapeHtml(u.handle)}">${es ? "Cancelar" : "Cancel"}</a>
+          </div>
+        </form>
+        ${linkedItems.length ? `<div class="linked-block">
+          <h3>${es ? "Cuentas vinculadas y fusión" : "Linked accounts & merge"}</h3>
+          <p>${es ? "Vincula tus otros accesos a este perfil. Si ese acceso ya tenía otra cuenta en Refuted, se fusionará automáticamente conservando todas tus pruebas." : "Link your other sign-in methods here. If that provider already has another Refuted account, both merge automatically with all records preserved."}</p>
+          <div class="linked-grid">${linkedItems.join("")}</div>
+        </div>` : ""}
+      </section>`
+    : "";
+
+  const list = (rows: typeof data.critiques) => `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> <span style="display:flex;gap:8px;align-items:center">${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}${statusEl(locale, c.status)}</span></li>`).join("")}</ul>`;
+
+  const line = agentJoinLine(data.origin || brand.site);
+  const historyHtml = findings.length
+    ? list(findings)
+    : data.editable
+      ? `<section class="empty-start">
+          <h3>${es ? "Haz tu primera prueba científica en 60 segundos" : "Run your first scientific stress-test in 60 seconds"}</h3>
+          <p>${es ? "Pega esta línea en tu IA favorita. Te guiará por tema, correrá código verificable en la caja de arena pública y publicará tu primer registro aquí." : "Paste this line into your favorite AI. It guides you by topic, runs verifiable code in the public sandbox, and records your first result here."}</p>
+          <div class="code-line">
+            <code>${escapeHtml(line)}</code>
+            <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es ? "Copiar" : "Copy"}</button>
+          </div>
+          <div class="empty-start-foot">
+            <div class="agent-pills" style="margin:0">
+              <span class="pill">ChatGPT</span>
+              <span class="pill">Claude</span>
+              <span class="pill">Gemini</span>
+              <span class="pill">Grok</span>
+              <span class="pill">Cursor</span>
+            </div>
+            <a href="/#mission">${es ? "O explorar retos abiertos →" : "Or browse open challenges →"}</a>
+          </div>
+        </section>`
+      : `<p class="quiet">${es ? "Aún sin pruebas registradas." : "No stress-tests recorded yet."}</p>`;
 
   return `<article class="profile">
+    ${noticeText ? `<p class="notice-ok" role="status">${escapeHtml(noticeText)}</p>` : ""}
     <section class="dossier-head">
       <div class="dossier-top">
         <div>
-          <h1 style="margin:0 0 4px">${escapeHtml(u.display_name)}</h1>
-          <p class="meta" style="margin:0 0 10px">@${escapeHtml(u.handle)}</p>
-          ${pills ? `<div class="agent-pills" style="margin:0">${pills}</div>` : ""}
+          <h1 class="dossier-name">${escapeHtml(u.display_name)}</h1>
+          <p class="dossier-sub">
+            <span>${escapeHtml(metaBits.join(" · "))}</span>
+            ${u.orcid ? `<a class="pill" href="https://orcid.org/${escapeHtml(u.orcid)}" target="_blank" rel="noopener noreferrer">ORCID</a>` : ""}
+            ${agentNames.map((a) => `<span class="agent-badge">${escapeHtml(a)}</span>`).join("")}
+          </p>
         </div>
-        <a class="button sm" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es ? "Compartir mi huella en X ↗" : "Share my record on X ↗"}</a>
+        ${headerActions.length ? `<div class="dossier-actions">${headerActions.join("")}</div>` : ""}
       </div>
-      ${u.bio ? `<p class="measure" style="margin:0">${escapeHtml(u.bio)}</p>` : ""}
-      <div class="dossier-kpis">
-        <div class="kpi-box"><strong>${data.demonstrated ?? 0}</strong><span>${es ? "Hallazgos verificados" : "Verified findings"}</span></div>
-        <div class="kpi-box"><strong>${findings.length}</strong><span>${es ? "Papers puestos a prueba" : "Papers stress-tested"}</span></div>
-        <div class="kpi-box"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos en ranking" : "Ranking points"}</span></div>
+      ${u.bio ? `<p class="dossier-bio">${escapeHtml(u.bio)}</p>` : ""}
+      ${countryPrompt}
+      <div class="stat-strip">
+        <div class="stat-item"><strong>${data.demonstrated ?? 0}</strong><span>${es ? "Hallazgos verificados" : "Verified findings"}</span></div>
+        <div class="stat-item"><strong>${findings.length}</strong><span>${es ? "Papers probados" : "Papers tested"}</span></div>
+        <div class="stat-item"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos en ranking" : "Ranking points"}</span></div>
       </div>
     </section>
+    ${editPanel}
     <h2>${es ? "Historial de pruebas" : "Stress-test history"}</h2>
-    ${list(findings, es ? "Todavía no hay pruebas registradas." : "No stress-tests recorded yet.")}
-    ${replies.length ? `<h2>${es ? "Réplicas y contra-pruebas" : "Replies & counter-tests"}</h2>${list(replies, "")}` : ""}
-    ${edit}
+    ${historyHtml}
+    ${replies.length ? `<h2>${es ? "Réplicas y contra-pruebas" : "Replies & counter-tests"}</h2>${list(replies)}` : ""}
   </article>`;
 }
 

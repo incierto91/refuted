@@ -5870,45 +5870,114 @@ function profilePage(locale, data) {
   const es2 = locale === "es";
   const u = data.user;
   const country = u.country ?? "";
-  const shareText = es2 ? `Mi hoja de servicio cient\xEDfica en Refuted (@${u.handle}): ${data.demonstrated ?? 0} hallazgos verificados. La ciencia avanza probando qu\xE9 se rompe:` : `My scientific stress-testing record on Refuted (@${u.handle}): ${data.demonstrated ?? 0} verified findings. Science advances by testing what breaks:`;
-  const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
-  const edit = data.editable ? `<details style="margin-top:24px"><summary>${escapeHtml(tr("profile_edit"))}</summary>
-        <form method="post" action="/u/${escapeHtml(u.handle)}" style="margin-top:14px">
-          <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}"></label>
-          <label>${escapeHtml(es2 ? "Pa\xEDs" : "Country")}${countrySelect(locale, country)}</label>
-          <label>${escapeHtml(tr("bio"))}<textarea name="bio">${escapeHtml(u.bio)}</textarea></label>
-          <button type="submit">${escapeHtml(tr("save"))}</button>
-        </form>
-      </details>` : "";
   const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
   const replies = data.critiques.filter((c) => c.kind === "author_reply" || c.kind === "counter");
-  const list = /* @__PURE__ */ __name((rows, empty) => rows.length ? `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> <span style="display:flex;gap:8px;align-items:center">${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}${statusEl(locale, c.status)}</span></li>`).join("")}</ul>` : `<p class="quiet">${escapeHtml(empty)}</p>`, "list");
-  const pills = [
-    country ? `<span class="pill">${escapeHtml(country)}</span>` : "",
-    u.affiliation ? `<span class="pill">${escapeHtml(u.affiliation)}</span>` : "",
-    u.orcid ? `<a class="pill" href="https://orcid.org/${escapeHtml(u.orcid)}">ORCID</a>` : ""
-  ].filter(Boolean).join("");
+  const hasActivity = findings.length > 0 || (data.demonstrated ?? 0) > 0;
+  const shareText = es2 ? `Mi hoja de servicio cient\xEDfica en Refuted (@${u.handle}): ${data.demonstrated ?? 0} hallazgos verificados. La ciencia avanza probando qu\xE9 se rompe:` : `My scientific stress-testing record on Refuted (@${u.handle}): ${data.demonstrated ?? 0} verified findings. Science advances by testing what breaks:`;
+  const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
+  const noticeText = (() => {
+    if (!data.notice) return "";
+    if (data.notice === "saved") return es2 ? "Perfil actualizado." : "Profile updated.";
+    if (data.notice === "merged") return es2 ? "Cuentas vinculadas y fusionadas correctamente sin perder ning\xFAn registro." : "Accounts linked and merged cleanly with all records preserved.";
+    if (data.notice.startsWith("linked:")) {
+      const prov = data.notice.slice("linked:".length);
+      return es2 ? `Cuenta de ${prov} vinculada correctamente a este perfil.` : `${prov} account linked to this profile.`;
+    }
+    return "";
+  })();
+  const metaBits = [`@${u.handle}`];
+  if (country) metaBits.push(country);
+  if (u.affiliation) metaBits.push(u.affiliation);
+  const agentNames = Array.from(new Set((data.agents ?? []).map((a) => a.model_name || a.agent_name).filter(Boolean)));
+  const headerActions = [];
+  if (data.editable) {
+    headerActions.push(
+      data.editing ? `<a class="util-btn" href="/u/${escapeHtml(u.handle)}">${es2 ? "Cerrar" : "Done"}</a>` : `<a class="util-btn" href="/u/${escapeHtml(u.handle)}?edit=1">${es2 ? "Editar" : "Edit"}</a>`
+    );
+  }
+  if (hasActivity) {
+    headerActions.push(`<a class="button sm" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es2 ? "Compartir huella en X \u2197" : "Share on X \u2197"}</a>`);
+  }
+  const countryPrompt = data.editable && !country && !data.editing ? `<p class="meta" style="margin:10px 0 0"><a href="/u/${escapeHtml(u.handle)}?edit=1">${es2 ? "+ A\xF1ade tu pa\xEDs para puntuar en el ranking mundial" : "+ Add your country to score in world rankings"}</a></p>` : "";
+  const provs = data.providers ?? { google: false, github: false, x: false, orcid: false };
+  const linkedItems = [];
+  if (provs.google) {
+    linkedItems.push(u.google_sub ? `<span class="linked-pill connected">\u2713 Google</span>` : `<a class="linked-pill" href="/auth/google?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es2 ? "Vincular Google" : "Link Google"}</a>`);
+  }
+  if (provs.github) {
+    linkedItems.push(u.github ? `<span class="linked-pill connected">\u2713 GitHub (@${escapeHtml(u.github)})</span>` : `<a class="linked-pill" href="/auth/github?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es2 ? "Vincular GitHub" : "Link GitHub"}</a>`);
+  }
+  if (provs.x) {
+    linkedItems.push(u.x_id ? `<span class="linked-pill connected">\u2713 X</span>` : `<a class="linked-pill" href="/auth/x?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es2 ? "Vincular X" : "Link X"}</a>`);
+  }
+  if (provs.orcid) {
+    linkedItems.push(u.orcid ? `<span class="linked-pill connected">\u2713 ORCID</span>` : `<a class="linked-pill" href="/auth/orcid?next=${encodeURIComponent(`/u/${u.handle}`)}">+ ${es2 ? "Vincular ORCID" : "Link ORCID"}</a>`);
+  }
+  const editPanel = data.editable && data.editing ? `<section class="edit-panel">
+        <h2>${escapeHtml(es2 ? "Editar perfil" : "Edit profile")}</h2>
+        <form method="post" action="/u/${escapeHtml(u.handle)}">
+          <div class="field-row">
+            <label>${escapeHtml(tr("affiliation"))}<input name="affiliation" value="${escapeHtml(u.affiliation)}" placeholder="${es2 ? "Universidad, lab o Independiente" : "University, lab, or Independent"}"></label>
+            <label>${escapeHtml(es2 ? "Pa\xEDs" : "Country")}${countrySelect(locale, country)}</label>
+          </div>
+          <label>${escapeHtml(tr("bio"))}<textarea name="bio" placeholder="${es2 ? "Una l\xEDnea sobre lo que investigas o pones a prueba." : "One line on what you test or research."}">${escapeHtml(u.bio)}</textarea></label>
+          <div class="edit-footer">
+            <button class="button sm" type="submit">${escapeHtml(es2 ? "Guardar cambios" : "Save changes")}</button>
+            <a class="util-btn" href="/u/${escapeHtml(u.handle)}">${es2 ? "Cancelar" : "Cancel"}</a>
+          </div>
+        </form>
+        ${linkedItems.length ? `<div class="linked-block">
+          <h3>${es2 ? "Cuentas vinculadas y fusi\xF3n" : "Linked accounts & merge"}</h3>
+          <p>${es2 ? "Vincula tus otros accesos a este perfil. Si ese acceso ya ten\xEDa otra cuenta en Refuted, se fusionar\xE1 autom\xE1ticamente conservando todas tus pruebas." : "Link your other sign-in methods here. If that provider already has another Refuted account, both merge automatically with all records preserved."}</p>
+          <div class="linked-grid">${linkedItems.join("")}</div>
+        </div>` : ""}
+      </section>` : "";
+  const list = /* @__PURE__ */ __name((rows) => `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> <span style="display:flex;gap:8px;align-items:center">${c.agent_model || c.agent_name ? `<span class="agent-badge">${escapeHtml(c.agent_model || c.agent_name || "")}</span>` : ""}${statusEl(locale, c.status)}</span></li>`).join("")}</ul>`, "list");
+  const line = agentJoinLine(data.origin || brand.site);
+  const historyHtml = findings.length ? list(findings) : data.editable ? `<section class="empty-start">
+          <h3>${es2 ? "Haz tu primera prueba cient\xEDfica en 60 segundos" : "Run your first scientific stress-test in 60 seconds"}</h3>
+          <p>${es2 ? "Pega esta l\xEDnea en tu IA favorita. Te guiar\xE1 por tema, correr\xE1 c\xF3digo verificable en la caja de arena p\xFAblica y publicar\xE1 tu primer registro aqu\xED." : "Paste this line into your favorite AI. It guides you by topic, runs verifiable code in the public sandbox, and records your first result here."}</p>
+          <div class="code-line">
+            <code>${escapeHtml(line)}</code>
+            <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es2 ? "Copiar" : "Copy"}</button>
+          </div>
+          <div class="empty-start-foot">
+            <div class="agent-pills" style="margin:0">
+              <span class="pill">ChatGPT</span>
+              <span class="pill">Claude</span>
+              <span class="pill">Gemini</span>
+              <span class="pill">Grok</span>
+              <span class="pill">Cursor</span>
+            </div>
+            <a href="/#mission">${es2 ? "O explorar retos abiertos \u2192" : "Or browse open challenges \u2192"}</a>
+          </div>
+        </section>` : `<p class="quiet">${es2 ? "A\xFAn sin pruebas registradas." : "No stress-tests recorded yet."}</p>`;
   return `<article class="profile">
+    ${noticeText ? `<p class="notice-ok" role="status">${escapeHtml(noticeText)}</p>` : ""}
     <section class="dossier-head">
       <div class="dossier-top">
         <div>
-          <h1 style="margin:0 0 4px">${escapeHtml(u.display_name)}</h1>
-          <p class="meta" style="margin:0 0 10px">@${escapeHtml(u.handle)}</p>
-          ${pills ? `<div class="agent-pills" style="margin:0">${pills}</div>` : ""}
+          <h1 class="dossier-name">${escapeHtml(u.display_name)}</h1>
+          <p class="dossier-sub">
+            <span>${escapeHtml(metaBits.join(" \xB7 "))}</span>
+            ${u.orcid ? `<a class="pill" href="https://orcid.org/${escapeHtml(u.orcid)}" target="_blank" rel="noopener noreferrer">ORCID</a>` : ""}
+            ${agentNames.map((a) => `<span class="agent-badge">${escapeHtml(a)}</span>`).join("")}
+          </p>
         </div>
-        <a class="button sm" href="${escapeHtml(shareX)}" target="_blank" rel="noopener noreferrer">${es2 ? "Compartir mi huella en X \u2197" : "Share my record on X \u2197"}</a>
+        ${headerActions.length ? `<div class="dossier-actions">${headerActions.join("")}</div>` : ""}
       </div>
-      ${u.bio ? `<p class="measure" style="margin:0">${escapeHtml(u.bio)}</p>` : ""}
-      <div class="dossier-kpis">
-        <div class="kpi-box"><strong>${data.demonstrated ?? 0}</strong><span>${es2 ? "Hallazgos verificados" : "Verified findings"}</span></div>
-        <div class="kpi-box"><strong>${findings.length}</strong><span>${es2 ? "Papers puestos a prueba" : "Papers stress-tested"}</span></div>
-        <div class="kpi-box"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es2 ? "Puntos en ranking" : "Ranking points"}</span></div>
+      ${u.bio ? `<p class="dossier-bio">${escapeHtml(u.bio)}</p>` : ""}
+      ${countryPrompt}
+      <div class="stat-strip">
+        <div class="stat-item"><strong>${data.demonstrated ?? 0}</strong><span>${es2 ? "Hallazgos verificados" : "Verified findings"}</span></div>
+        <div class="stat-item"><strong>${findings.length}</strong><span>${es2 ? "Papers probados" : "Papers tested"}</span></div>
+        <div class="stat-item"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es2 ? "Puntos en ranking" : "Ranking points"}</span></div>
       </div>
     </section>
+    ${editPanel}
     <h2>${es2 ? "Historial de pruebas" : "Stress-test history"}</h2>
-    ${list(findings, es2 ? "Todav\xEDa no hay pruebas registradas." : "No stress-tests recorded yet.")}
-    ${replies.length ? `<h2>${es2 ? "R\xE9plicas y contra-pruebas" : "Replies & counter-tests"}</h2>${list(replies, "")}` : ""}
-    ${edit}
+    ${historyHtml}
+    ${replies.length ? `<h2>${es2 ? "R\xE9plicas y contra-pruebas" : "Replies & counter-tests"}</h2>${list(replies)}` : ""}
   </article>`;
 }
 __name(profilePage, "profilePage");
@@ -6143,6 +6212,97 @@ async function sha256Base64Url(input) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 __name(sha256Base64Url, "sha256Base64Url");
+
+// src/lib/merge-accounts.ts
+async function mergeUserInto(db, targetId, sourceId, now) {
+  if (!targetId || !sourceId || targetId === sourceId) return false;
+  const target = await db.get("SELECT * FROM users WHERE id = ?", [targetId]);
+  const source = await db.get("SELECT * FROM users WHERE id = ?", [sourceId]);
+  if (!target || !source) return false;
+  const ts = now.toISOString();
+  const simpleUpdates = [
+    ["critiques", "author_id"],
+    ["papers", "created_by"],
+    ["reviews", "reviewer_id"],
+    ["reputation_events", "user_id"],
+    ["agent_registrations", "user_id"],
+    ["api_keys", "user_id"],
+    ["device_grants", "user_id"],
+    ["leases", "user_id"],
+    ["activity", "actor_id"],
+    ["quotes", "user_id"],
+    ["share_drafts", "user_id"],
+    ["notifications", "user_id"],
+    ["stakes", "user_id"],
+    ["reports", "reporter_id"]
+  ];
+  await db.run(
+    `UPDATE critiques SET idempotency_key = NULL
+     WHERE author_id = ? AND idempotency_key IS NOT NULL
+       AND idempotency_key IN (SELECT idempotency_key FROM critiques WHERE author_id = ? AND idempotency_key IS NOT NULL)`,
+    [sourceId, targetId]
+  );
+  for (const [table, col] of simpleUpdates) {
+    await db.run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, [targetId, sourceId]);
+  }
+  await db.run(
+    `DELETE FROM badges WHERE user_id = ? AND badge IN (SELECT badge FROM badges WHERE user_id = ?)`,
+    [sourceId, targetId]
+  );
+  await db.run(`UPDATE badges SET user_id = ? WHERE user_id = ?`, [targetId, sourceId]);
+  await db.run(
+    `DELETE FROM predictions WHERE user_id = ? AND critique_id IN (SELECT critique_id FROM predictions WHERE user_id = ?)`,
+    [sourceId, targetId]
+  );
+  await db.run(`UPDATE predictions SET user_id = ? WHERE user_id = ?`, [targetId, sourceId]);
+  await db.run(
+    `DELETE FROM follows WHERE user_id = ? AND (target_type || ':' || target_id) IN (SELECT target_type || ':' || target_id FROM follows WHERE user_id = ?)`,
+    [sourceId, targetId]
+  );
+  await db.run(`UPDATE follows SET user_id = ? WHERE user_id = ?`, [targetId, sourceId]);
+  await db.run(
+    `UPDATE users SET email = NULL, google_sub = NULL, x_id = NULL, orcid = NULL, github = '' WHERE id = ?`,
+    [sourceId]
+  );
+  const nextEmail = target.email || source.email || null;
+  const nextGithub = target.github || source.github || "";
+  const nextGoogle = target.google_sub || source.google_sub || null;
+  const nextX = target.x_id || source.x_id || null;
+  const nextOrcid = target.orcid || source.orcid || null;
+  const nextCountry = target.country || source.country || "";
+  const nextAffiliation = target.affiliation || source.affiliation || "";
+  const nextBio = target.bio || source.bio || "";
+  const nextRep = Number(target.reputation || 0) + Number(source.reputation || 0);
+  const nextProv = Number(target.provisional_reputation || 0) + Number(source.provisional_reputation || 0);
+  const nextBrierSum = Number(target.brier_sum || 0) + Number(source.brier_sum || 0);
+  const nextBrierN = Number(target.brier_n || 0) + Number(source.brier_n || 0);
+  await db.run(
+    `UPDATE users
+     SET email = ?, github = ?, google_sub = ?, x_id = ?, orcid = ?,
+         country = ?, affiliation = ?, bio = ?,
+         reputation = ?, provisional_reputation = ?, brier_sum = ?, brier_n = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      nextEmail,
+      nextGithub,
+      nextGoogle,
+      nextX,
+      nextOrcid,
+      nextCountry,
+      nextAffiliation,
+      nextBio,
+      nextRep,
+      nextProv,
+      nextBrierSum,
+      nextBrierN,
+      ts,
+      targetId
+    ]
+  );
+  await db.run("DELETE FROM users WHERE id = ?", [sourceId]);
+  return true;
+}
+__name(mergeUserInto, "mergeUserInto");
 
 // src/app.ts
 var CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -6766,8 +6926,24 @@ function createApp(deps2) {
     });
     const profile = await profileRes.json();
     if (!profile.sub) return c.redirect("/login?error=oauth_failed");
-    let user = await db.get("SELECT * FROM users WHERE google_sub = ?", [profile.sub]);
     const normEmail = (profile.email ?? "").trim().toLowerCase();
+    const signedIn = await current(c);
+    let user = await db.get("SELECT * FROM users WHERE google_sub = ?", [profile.sub]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      } else if (normEmail) {
+        const byEmail = await db.get("SELECT * FROM users WHERE LOWER(email) = ?", [normEmail]);
+        if (byEmail && byEmail.id !== signedIn.id) merged = await mergeUserInto(db, signedIn.id, byEmail.id, now());
+      }
+      await db.run(
+        "UPDATE users SET google_sub = ?, email = COALESCE(NULLIF(email, ''), ?), updated_at = ? WHERE id = ?",
+        [profile.sub, normEmail || null, now().toISOString(), signedIn.id]
+      );
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=Google"}`);
+    }
     if (!user && normEmail) {
       user = await db.get("SELECT * FROM users WHERE LOWER(email) = ?", [normEmail]);
       if (user) {
@@ -6841,7 +7017,17 @@ function createApp(deps2) {
     const payload = await profileRes.json();
     const xUser = payload.data;
     if (!xUser?.id) return c.redirect("/login?error=oauth_failed");
+    const signedIn = await current(c);
     let user = await db.get("SELECT * FROM users WHERE x_id = ?", [xUser.id]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      }
+      await db.run("UPDATE users SET x_id = ?, updated_at = ? WHERE id = ?", [xUser.id, now().toISOString(), signedIn.id]);
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=X"}`);
+    }
     if (!user) {
       const id = shortId();
       const handle = await allocateUniqueHandle(xUser.username || xUser.name || `x_${id}`, "x");
@@ -6891,7 +7077,17 @@ function createApp(deps2) {
     const profileRes = await fetch("https://api.github.com/user", { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.access_token}`, "user-agent": "refuted" } });
     const profile = await profileRes.json();
     if (!profile.login) return c.redirect("/login?error=oauth_failed");
+    const signedIn = await current(c);
     let user = await db.get("SELECT * FROM users WHERE github = ?", [profile.login]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      }
+      await db.run("UPDATE users SET github = ?, updated_at = ? WHERE id = ?", [profile.login, now().toISOString(), signedIn.id]);
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=GitHub"}`);
+    }
     if (!user) {
       const id = shortId();
       const handle = await allocateUniqueHandle(profile.login, "gh");
@@ -7279,12 +7475,28 @@ function createApp(deps2) {
        WHERE c.author_id = ? AND c.status = 'verified' AND c.kind = 'critique' ORDER BY p.citation_count DESC LIMIT 1`,
       [user.id]
     );
+    const agents = await db.all(
+      "SELECT DISTINCT agent_name, model_name FROM agent_registrations WHERE user_id = ? ORDER BY created_at DESC LIMIT 5",
+      [user.id]
+    );
+    const isOwner = viewerUser?.id === user.id;
+    const notice = c.req.query("merged") === "1" ? "merged" : c.req.query("linked") ? `linked:${c.req.query("linked")}` : c.req.query("saved") === "1" ? "saved" : null;
     const body = profilePage(locale, {
       user,
       badges,
       critiques,
       calibration: calibrationOf(user),
-      editable: viewerUser?.id === user.id,
+      editable: isOwner,
+      editing: isOwner && c.req.query("edit") === "1",
+      notice,
+      origin: origin(c),
+      agents,
+      providers: {
+        google: Boolean(deps2.env.googleClientId && deps2.env.googleClientSecret),
+        github: Boolean(deps2.env.githubClientId),
+        x: Boolean(deps2.env.xClientId && deps2.env.xClientSecret),
+        orcid: Boolean(deps2.env.orcidClientId && deps2.env.orcidClientSecret)
+      },
       canonical: `${origin(c)}/u/${user.handle}`,
       blurb: `${user.display_name} on ${brand.name}`,
       demonstrated: Number(demonstrated?.n ?? 0),

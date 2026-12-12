@@ -75,6 +75,7 @@ import { buildThread, shareBlurb } from "./lib/thread";
 import { flawLabel, levelLabel, statusLabel } from "./i18n/index";
 import { cardSize, cardSvg, type CardVariant } from "./share/card";
 import { hashPassword, sha256Base64Url, verifyPassword } from "./lib/password";
+import { mergeUserInto } from "./lib/merge-accounts";
 
 export type AppEnv = {
   sessionSecret: string;
@@ -776,8 +777,24 @@ export function createApp(deps: Deps) {
     const profile = (await profileRes.json()) as { sub?: string; email?: string; name?: string };
     if (!profile.sub) return c.redirect("/login?error=oauth_failed");
 
-    let user = await db.get<UserRow>("SELECT * FROM users WHERE google_sub = ?", [profile.sub]);
     const normEmail = (profile.email ?? "").trim().toLowerCase();
+    const signedIn = await current(c);
+    let user = await db.get<UserRow>("SELECT * FROM users WHERE google_sub = ?", [profile.sub]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      } else if (normEmail) {
+        const byEmail = await db.get<UserRow>("SELECT * FROM users WHERE LOWER(email) = ?", [normEmail]);
+        if (byEmail && byEmail.id !== signedIn.id) merged = await mergeUserInto(db, signedIn.id, byEmail.id, now());
+      }
+      await db.run(
+        "UPDATE users SET google_sub = ?, email = COALESCE(NULLIF(email, ''), ?), updated_at = ? WHERE id = ?",
+        [profile.sub, normEmail || null, now().toISOString(), signedIn.id],
+      );
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=Google"}`);
+    }
     if (!user && normEmail) {
       user = await db.get<UserRow>("SELECT * FROM users WHERE LOWER(email) = ?", [normEmail]);
       if (user) {
@@ -854,7 +871,17 @@ export function createApp(deps: Deps) {
     const xUser = payload.data;
     if (!xUser?.id) return c.redirect("/login?error=oauth_failed");
 
+    const signedIn = await current(c);
     let user = await db.get<UserRow>("SELECT * FROM users WHERE x_id = ?", [xUser.id]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      }
+      await db.run("UPDATE users SET x_id = ?, updated_at = ? WHERE id = ?", [xUser.id, now().toISOString(), signedIn.id]);
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=X"}`);
+    }
     if (!user) {
       const id = shortId();
       const handle = await allocateUniqueHandle(xUser.username || xUser.name || `x_${id}`, "x");
@@ -906,7 +933,17 @@ export function createApp(deps: Deps) {
     const profileRes = await fetch("https://api.github.com/user", { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.access_token}`, "user-agent": "refuted" } });
     const profile = (await profileRes.json()) as { login?: string; name?: string | null };
     if (!profile.login) return c.redirect("/login?error=oauth_failed");
+    const signedIn = await current(c);
     let user = await db.get<UserRow>("SELECT * FROM users WHERE github = ?", [profile.login]);
+    if (signedIn) {
+      let merged = false;
+      if (user && user.id !== signedIn.id) {
+        merged = await mergeUserInto(db, signedIn.id, user.id, now());
+      }
+      await db.run("UPDATE users SET github = ?, updated_at = ? WHERE id = ?", [profile.login, now().toISOString(), signedIn.id]);
+      consumeOauthNext(c, `/u/${signedIn.handle}`);
+      return c.redirect(`/u/${signedIn.handle}?${merged ? "merged=1" : "linked=GitHub"}`);
+    }
     if (!user) {
       const id = shortId();
       const handle = await allocateUniqueHandle(profile.login, "gh");
@@ -1329,12 +1366,34 @@ export function createApp(deps: Deps) {
        WHERE c.author_id = ? AND c.status = 'verified' AND c.kind = 'critique' ORDER BY p.citation_count DESC LIMIT 1`,
       [user.id],
     );
+    const agents = await db.all<{ agent_name: string; model_name: string }>(
+      "SELECT DISTINCT agent_name, model_name FROM agent_registrations WHERE user_id = ? ORDER BY created_at DESC LIMIT 5",
+      [user.id],
+    );
+    const isOwner = viewerUser?.id === user.id;
+    const notice = c.req.query("merged") === "1"
+      ? "merged"
+      : c.req.query("linked")
+        ? `linked:${c.req.query("linked")}`
+        : c.req.query("saved") === "1"
+          ? "saved"
+          : null;
     const body = profilePage(locale, {
-      user,
+      user: user as UserRow & { country?: string; github?: string; google_sub?: string | null; x_id?: string | null },
       badges,
       critiques,
       calibration: calibrationOf(user),
-      editable: viewerUser?.id === user.id,
+      editable: isOwner,
+      editing: isOwner && c.req.query("edit") === "1",
+      notice,
+      origin: origin(c),
+      agents,
+      providers: {
+        google: Boolean(deps.env.googleClientId && deps.env.googleClientSecret),
+        github: Boolean(deps.env.githubClientId),
+        x: Boolean(deps.env.xClientId && deps.env.xClientSecret),
+        orcid: Boolean(deps.env.orcidClientId && deps.env.orcidClientSecret),
+      },
       canonical: `${origin(c)}/u/${user.handle}`,
       blurb: `${user.display_name} on ${brand.name}`,
       demonstrated: Number(demonstrated?.n ?? 0),
