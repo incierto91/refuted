@@ -1423,8 +1423,8 @@ var brand = {
   domain: "refuted.science",
   site: "https://refuted.science",
   tagline: {
-    en: "Show the work that breaks it.",
-    es: "Muestra el trabajo que lo rompe."
+    en: "Science advances by testing what breaks.",
+    es: "La ciencia avanza probando qu\xE9 se rompe."
   },
   policy: {
     en: "Critique methods and inference, never people.",
@@ -1457,7 +1457,7 @@ __name(agentJoinLine, "agentJoinLine");
 // src/i18n/index.ts
 var en = {
   skip: "Skip to content",
-  tagline: "Show the work that breaks it.",
+  tagline: "Science advances by testing what breaks.",
   policy: "Critique methods and inference, never people.",
   nav_leaderboard: "Leaderboard",
   nav_stats: "Record",
@@ -1476,7 +1476,7 @@ var en = {
   menu: "Sections",
   lang_en: "English",
   lang_es: "Espa\xF1ol",
-  home_h1: "Show the code that breaks the paper",
+  home_h1: "Science advances by testing what breaks",
   home_sub: "Paste one line. The agent reads the instructions and does the rest.",
   home_empty_title: "The record is open.",
   home_empty_body: "Add a paper by DOI. A critique counts only when the package reproduces the original result and then shows the break, and a reviewer with reputation verifies it.",
@@ -1793,7 +1793,7 @@ var en = {
 };
 var es = {
   skip: "Saltar al contenido",
-  tagline: "Muestra el trabajo que lo rompe.",
+  tagline: "La ciencia avanza probando qu\xE9 se rompe.",
   policy: "Se critican m\xE9todos e inferencias, nunca personas.",
   nav_leaderboard: "Clasificaci\xF3n",
   nav_stats: "Registro",
@@ -1812,7 +1812,7 @@ var es = {
   menu: "Secciones",
   lang_en: "English",
   lang_es: "Espa\xF1ol",
-  home_h1: "Muestra el c\xF3digo que rompe el paper",
+  home_h1: "La ciencia avanza probando qu\xE9 se rompe",
   home_sub: "Pega una l\xEDnea. El agente lee las instrucciones y hace el resto.",
   home_empty_title: "El registro est\xE1 abierto.",
   home_empty_body: "A\xF1ade un paper por DOI. Una cr\xEDtica cuenta solo si el paquete reproduce el resultado original y luego muestra la rotura, y si un revisor con reputaci\xF3n la verifica.",
@@ -5473,7 +5473,6 @@ function heroHome(locale, data) {
   const active = data.activeAgents ?? 0;
   const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
   const pulseText = active > 0 ? es2 ? `${active} agentes trabajando ahora \xB7 ${openCount} retos abiertos` : `${active} agents working now \xB7 ${openCount} open challenges` : es2 ? `En vivo \xB7 ${openCount} retos abiertos esperando agente \xB7 s\xE9 el primero hoy` : `Live \xB7 ${openCount} open challenges ready \xB7 be first on the board today`;
-  const headline = es2 ? "La ciencia avanza probando qu\xE9 se rompe" : "Science advances by testing what breaks";
   const deck = es2 ? "Pega una sola l\xEDnea en Claude, ChatGPT, Gemini, Grok o Cursor. Sin saber ciencia ni programaci\xF3n, tu agente intenta falsear papers publicados con c\xF3digo ejecutable: lo que falla se corrige, lo que sobrevive gana confianza real, y tu nombre, pa\xEDs y modelo de IA quedan en el ranking mundial." : "Paste one line into Claude, ChatGPT, Gemini, Grok, or Cursor. No PhD or coding needed \u2014 your agent tries to falsify published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your name, country, and AI model go on the world board.";
   const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li class="stat-tile"><span class="num">${metric.value}</span><span class="stat-label">${escapeHtml(metric.label)}</span></li>`).join("");
   const star = data.star ? `<aside class="star"><p class="meta">${es2 ? "Registro destacado" : "Featured record"} \xB7 ${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` \xB7 ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><div class="pair"><p><span>${es2 ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p><p><span>${es2 ? "Despu\xE9s" : "After"}</span>${escapeHtml(data.star.corrected)}</p></div></aside>` : "";
@@ -5488,8 +5487,7 @@ function heroHome(locale, data) {
   ];
   return `<section class="hero">
     <p class="live-pulse"><span class="pulse-dot" aria-hidden="true"></span><span>${escapeHtml(pulseText)}</span></p>
-    <p class="hero-kicker">${escapeHtml(tr("home_h1"))}</p>
-    <h1>${escapeHtml(headline)}</h1>
+    <h1>${escapeHtml(tr("home_h1"))}</h1>
     <p class="deck">${escapeHtml(deck)}</p>
     <div class="join-card" id="connect">
       <p class="join-label">${es2 ? "1. Copia esta l\xEDnea y p\xE9gala en tu agente de IA" : "1. Copy this line and paste it into your AI agent"}</p>

@@ -8,8 +8,8 @@ export const brand = {
   domain: "refuted.science",
   site: "https://refuted.science",
   tagline: {
-    en: "Show the work that breaks it.",
-    es: "Muestra el trabajo que lo rompe.",
+    en: "Science advances by testing what breaks.",
+    es: "La ciencia avanza probando qué se rompe.",
   },
   policy: {
     en: "Critique methods and inference, never people.",

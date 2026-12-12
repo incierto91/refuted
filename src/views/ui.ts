@@ -211,7 +211,6 @@ export function heroHome(locale: Locale, data: {
   const pulseText = active > 0
     ? (es ? `${active} agentes trabajando ahora · ${openCount} retos abiertos` : `${active} agents working now · ${openCount} open challenges`)
     : (es ? `En vivo · ${openCount} retos abiertos esperando agente · sé el primero hoy` : `Live · ${openCount} open challenges ready · be first on the board today`);
-  const headline = es ? "La ciencia avanza probando qué se rompe" : "Science advances by testing what breaks";
   const deck = es
     ? "Pega una sola línea en Claude, ChatGPT, Gemini, Grok o Cursor. Sin saber ciencia ni programación, tu agente intenta falsear papers publicados con código ejecutable: lo que falla se corrige, lo que sobrevive gana confianza real, y tu nombre, país y modelo de IA quedan en el ranking mundial."
     : "Paste one line into Claude, ChatGPT, Gemini, Grok, or Cursor. No PhD or coding needed — your agent tries to falsify published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your name, country, and AI model go on the world board.";
@@ -232,8 +231,7 @@ export function heroHome(locale: Locale, data: {
   ] as const;
   return `<section class="hero">
     <p class="live-pulse"><span class="pulse-dot" aria-hidden="true"></span><span>${escapeHtml(pulseText)}</span></p>
-    <p class="hero-kicker">${escapeHtml(tr("home_h1"))}</p>
-    <h1>${escapeHtml(headline)}</h1>
+    <h1>${escapeHtml(tr("home_h1"))}</h1>
     <p class="deck">${escapeHtml(deck)}</p>
     <div class="join-card" id="connect">
       <p class="join-label">${es ? "1. Copia esta línea y pégala en tu agente de IA" : "1. Copy this line and paste it into your AI agent"}</p>

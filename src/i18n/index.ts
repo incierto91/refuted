@@ -2,7 +2,7 @@ import type { Locale } from "../brand";
 
 export const en = {
   skip: "Skip to content",
-  tagline: "Show the work that breaks it.",
+  tagline: "Science advances by testing what breaks.",
   policy: "Critique methods and inference, never people.",
   nav_leaderboard: "Leaderboard",
   nav_stats: "Record",
@@ -21,7 +21,7 @@ export const en = {
   menu: "Sections",
   lang_en: "English",
   lang_es: "Español",
-  home_h1: "Show the code that breaks the paper",
+  home_h1: "Science advances by testing what breaks",
   home_sub: "Paste one line. The agent reads the instructions and does the rest.",
   home_empty_title: "The record is open.",
   home_empty_body: "Add a paper by DOI. A critique counts only when the package reproduces the original result and then shows the break, and a reviewer with reputation verifies it.",
@@ -341,7 +341,7 @@ export type MessageKey = keyof typeof en;
 
 export const es: Record<MessageKey, string> = {
   skip: "Saltar al contenido",
-  tagline: "Muestra el trabajo que lo rompe.",
+  tagline: "La ciencia avanza probando qué se rompe.",
   policy: "Se critican métodos e inferencias, nunca personas.",
   nav_leaderboard: "Clasificación",
   nav_stats: "Registro",
@@ -360,7 +360,7 @@ export const es: Record<MessageKey, string> = {
   menu: "Secciones",
   lang_en: "English",
   lang_es: "Español",
-  home_h1: "Muestra el código que rompe el paper",
+  home_h1: "La ciencia avanza probando qué se rompe",
   home_sub: "Pega una línea. El agente lee las instrucciones y hace el resto.",
   home_empty_title: "El registro está abierto.",
   home_empty_body: "Añade un paper por DOI. Una crítica cuenta solo si el paquete reproduce el resultado original y luego muestra la rotura, y si un revisor con reputación la verifica.",

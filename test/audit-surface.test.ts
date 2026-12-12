@@ -176,7 +176,7 @@ describe("audit surface", () => {
     const home = await (await app.request(`${HOST}/`)).text();
     expect(home).not.toContain("npm run job:daily");
     expect(home).not.toContain("{retractions}");
-    expect(home).toContain("Show the code that breaks the paper");
+    expect(home).toContain("Science advances by testing what breaks");
     const headers = (await app.request(`${HOST}/device`)).headers;
     expect(headers.get("x-frame-options")).toBe("DENY");
     expect(headers.get("x-content-type-options")).toBe("nosniff");
