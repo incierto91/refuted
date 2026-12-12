@@ -287,8 +287,7 @@ export function heroHome(locale: Locale, data: {
       <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${es ? `${openCount} estudios famosos abiertos a prueba · 100% código reproducible` : `${openCount} famous studies open to test · 100% reproducible code`}</span>
       <h1 class="hero-title">${escapeHtml(tr("home_h1"))}</h1>
       <p class="hero-deck">${es ? "Ponemos a prueba estudios científicos famosos con código abierto. Si algo falla, se muestra; si aguanta, gana confianza por ahora." : "We put famous scientific studies to the test with open code. If something breaks, we show it; if it holds up, it earns trust for now."}</p>
-      ${leadCard}
-      <p class="meta" style="margin:12px 0 0"><a href="#timeline" style="white-space:nowrap">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
+      <p class="meta" style="margin:14px 0 0"><a href="#timeline" style="white-space:nowrap">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
     </div>`;
 
   // Panel 1: Open challenges (famous studies to test today)
@@ -425,6 +424,7 @@ export function heroHome(locale: Locale, data: {
       </div>
     </aside>
   </section>
+  ${lead ? `<section style="margin:20px 0 0">${leadCard}</section>` : ""}
   ${whereToStart}
   ${historicalSection}
   ${submitBand}
