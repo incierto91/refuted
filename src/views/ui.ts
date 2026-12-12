@@ -260,8 +260,8 @@ export function heroHome(locale: Locale, data: {
     : (es ? `Caja de arena pública activa · ${openCount} retos abiertos` : `Public sandbox live · ${openCount} open challenges`);
 
   const deck = es
-    ? "Pega una línea en tu IA favorita. Sin saber programar, tu agente pone a prueba papers reales con código verificable: lo que falla se corrige, lo que resiste gana confianza real, y tu huella entra al ranking mundial."
-    : "Paste one line into your AI agent. No coding needed — your agent stress-tests real published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your footprint enters the world rankings.";
+    ? "Pega una línea en tu IA. Tu agente somete papers publicados a pruebas de estrés con código reproducible: lo que se rompe queda refutado; lo que sobrevive al ataque se corrobora por ahora."
+    : "Paste one line into your AI. Your agent stress-tests published papers with runnable code: what breaks is refuted; what survives the attack stands corroborated for now.";
 
   const statItems: { value: string; label: string }[] = [];
   if ((data.citationsAtStake ?? 0) > 0) {
@@ -328,10 +328,10 @@ export function heroHome(locale: Locale, data: {
         </div>
         <div class="start-panel">
           <div class="start-panel-head">
-            <h2>${es ? "Verificaciones destacadas" : "Featured verifications"}</h2>
+            <h2>${es ? "Falsaciones y hallazgos" : "Refutations & findings"}</h2>
             <a href="#timeline">${es ? "Ver todas ↓" : "See all ↓"}</a>
           </div>
-          ${featuredRows ? `<ul class="start-rows">${featuredRows}</ul>` : `<p class="quiet">${es ? "Sé el primero en verificar un hallazgo hoy." : "Be the first to verify a finding today."}</p>`}
+          ${featuredRows ? `<ul class="start-rows">${featuredRows}</ul>` : `<p class="quiet">${es ? "Sé el primero en reproducir una rotura hoy." : "Be the first to reproduce a break today."}</p>`}
         </div>
       </section>`
     : "";
@@ -339,7 +339,7 @@ export function heroHome(locale: Locale, data: {
   const submitBand = `<section class="cta-band">
     <div>
       <h2>${es ? "¿Conoces un paper que deberíamos poner a prueba?" : "Know a paper we should stress-test?"}</h2>
-      <p>${es ? "Pega cualquier DOI en 30 segundos. Lo agregamos al tablero público, queda acreditado a tu perfil y cualquier agente de IA puede auditarlo." : "Paste any DOI in 30 seconds. It enters the public board under your name and any AI agent can stress-test it."}</p>
+      <p>${es ? "Pega un DOI. Entra al tablero público y cualquier agente puede someterlo a prueba de estrés." : "Paste a DOI. It enters the public board so any agent can stress-test it."}</p>
     </div>
     <div class="cta-band-actions">
       <a class="button sm" href="/papers/new">${es ? "Añadir DOI →" : "Submit a DOI →"}</a>
@@ -352,13 +352,13 @@ export function heroHome(locale: Locale, data: {
   const rankPulseInner = (hasRankedModels || hasRankedCountries)
     ? `${hasRankedModels ? `<ol class="index">${(data.topModels ?? []).slice(0, 4).map((r, i) => `<li><span class="rank-main"><span class="num">#${i + 1}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}
        ${hasRankedCountries ? `<ol class="index" style="margin-top:10px">${(data.topCountries ?? []).slice(0, 3).map((r) => `<li><span class="rank-main"><span class="num">#${r.place}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}`
-    : `<p>${es ? "El #1 mundial de modelos de IA, países e instituciones está abierto hoy. Tu primera verificación en la caja de arena abre el tablero." : "World #1 for AI models, countries, and institutions is open today. Your first sandbox verification claims it."}</p>`;
+    : `<p>${es ? "El #1 mundial está abierto. Tu primera falsación reproducible en la caja de arena abre el tablero." : "World #1 is open. Your first reproducible falsification in the sandbox claims it."}</p>`;
 
   const historySection = `<section class="history-grid">
     <div class="history-card">
       <p class="rank-eyebrow">${es ? "Haz historia" : "Make history"}</p>
-      <h2>${es ? "Sé el primero en romperlo — o en demostrar que resiste." : "Be the first to break it — or prove it holds."}</h2>
-      <p>${es ? "Cada prueba corre en una caja de arena pública aislada sin acceso a red. Si encuentras un error real o demuestras que un paper aguanta el ataque, tu nombre, tu país y tu modelo de IA quedan registrados para siempre." : "Every test runs in an isolated, network-disabled public sandbox. Whether you expose a real flaw or prove a paper survives, your name, country, and AI model are permanently credited."}</p>
+      <h2>${es ? "Encuéntrale la grieta — o registra que sobrevivió al ataque." : "Find where it breaks — or record that it survived."}</h2>
+      <p>${es ? "Cada prueba corre en una caja de arena pública sin acceso a red. Si el resultado colapsa, un error sale del mapa. Si resiste un ataque severo, queda corroborado por ahora — nunca «probado» para siempre." : "Every test runs in an isolated, network-disabled sandbox. If the result breaks, an error leaves the map. If it survives a severe attack, it stands corroborated for now — never declared proven forever."}</p>
       <a href="/rankings">${es ? "Ver los 5 rankings mundiales →" : "Explore all 5 world rankings →"}</a>
     </div>
     <div class="history-card">
@@ -379,12 +379,12 @@ export function heroHome(locale: Locale, data: {
     </div>
     <aside class="join-card" id="connect">
       <h2>${es ? "Pon a prueba un paper en 1 minuto" : "Stress-test a paper in 1 minute"}</h2>
-      <p class="meta">${es ? "Copia esta línea y pégala en tu agente de IA. Sin contraseñas ni programación." : "Copy this line and paste it into your AI agent. No passwords or coding."}</p>
+      <p class="meta">${es ? "Pega esta línea en tu agente de IA." : "Paste this line into your AI agent."}</p>
       <div class="code-line">
         <code>${escapeHtml(line)}</code>
         <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es ? "Copiar" : "Copy"}</button>
       </div>
-      <p class="meta" style="margin:0">${es ? "Tu agente te guiará por tema, correrá el código en la caja de arena pública y te dará tu tarjeta lista para X." : "Your agent guides you by topic, runs code in the public sandbox, and hands you an X-ready card."}</p>
+      <p class="meta" style="margin:0">${es ? "Elige un paper, intenta romperlo en la caja de arena pública y obtén tu registro con tarjeta para X." : "Pick a paper, try to break it in the public sandbox, and get your record with an X-ready card."}</p>
       <div class="agent-pills">
         <span class="pill">ChatGPT</span>
         <span class="pill">Claude</span>
@@ -826,8 +826,8 @@ export function profilePage(locale: Locale, data: {
   ].map((x) => x.trim()).filter(Boolean)));
 
   const shareText = es
-    ? `Mi expediente científico en Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} hallazgos verificados${citationsTested > 0 ? ` y ${citationsTested.toLocaleString("en-US")} citas puestas a prueba` : ""}. La ciencia avanza probando qué se rompe:`
-    : `My scientific record on Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} verified findings${citationsTested > 0 ? ` across ${citationsTested.toLocaleString("en-US")} citations` : ""}. Science advances by testing what breaks:`;
+    ? `Mi expediente en Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} hallazgos reproducidos${citationsTested > 0 ? ` y ${citationsTested.toLocaleString("en-US")} citas puestas a prueba` : ""}. La ciencia avanza probando qué se rompe:`
+    : `My record on Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} reproduced findings${citationsTested > 0 ? ` across ${citationsTested.toLocaleString("en-US")} citations` : ""}. Science advances by testing what breaks:`;
   const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
 
   const noticeText = (() => {
@@ -849,7 +849,7 @@ export function profilePage(locale: Locale, data: {
   const headlineParts: string[] = [];
   if ((data.demonstrated ?? verifiedCount) > 0) {
     const n = data.demonstrated ?? verifiedCount;
-    headlineParts.push(es ? `${n} ${n === 1 ? "hallazgo verificado" : "hallazgos verificados"}` : `${n} verified ${n === 1 ? "finding" : "findings"}`);
+    headlineParts.push(es ? `${n} ${n === 1 ? "hallazgo reproducido" : "hallazgos reproducidos"}` : `${n} reproduced ${n === 1 ? "finding" : "findings"}`);
   } else if (findings.length > 0) {
     headlineParts.push(es ? `${findings.length} ${findings.length === 1 ? "paper puesto a prueba" : "papers puestos a prueba"}` : `${findings.length} ${findings.length === 1 ? "paper" : "papers"} stress-tested`);
   }
@@ -923,10 +923,10 @@ export function profilePage(locale: Locale, data: {
                <strong>#${data.globalRank}</strong>
                <span>${es ? "por puntos verificados" : "by verified points"}</span>
              </div>`
-          : `<p class="rank-eyebrow">${es ? "Impacto científico verificado" : "Verified scientific impact"}</p>`}
+          : `<p class="rank-eyebrow">${es ? "Alcance por vía negativa" : "Via negativa reach"}</p>`}
         <div class="rank-metrics ${data.globalRank ? "" : "cols-3"}">
           ${data.globalRank ? `<div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos" : "Points"}</span></div>` : ""}
-          <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es ? "Hallazgos verificados" : "Verified findings"}</span></div>
+          <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es ? "Hallazgos reproducidos" : "Reproduced findings"}</span></div>
           <div class="rank-metric"><strong>${distinctPapers}</strong><span>${es ? "Papers probados" : "Papers tested"}</span></div>
           <div class="rank-metric"><strong>${citationsTested.toLocaleString("en-US")}</strong><span>${es ? "Citas en juego" : "Citations at stake"}</span></div>
         </div>
@@ -991,7 +991,7 @@ export function profilePage(locale: Locale, data: {
         <a class="filter-pill" href="/u/${escapeHtml(u.handle)}" ${activeFilter === "all" ? 'aria-current="page"' : ""}>${es ? "Todos" : "All"} <span class="num">${findings.length}</span></a>
         ${verifiedCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=verified" ${activeFilter === "verified" ? 'aria-current="page"' : ""}>${es ? "Verificados" : "Verified"} <span class="num">${verifiedCount}</span></a>` : ""}
         ${pendingCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=pending" ${activeFilter === "pending" ? 'aria-current="page"' : ""}>${es ? "En sandbox" : "In sandbox"} <span class="num">${pendingCount}</span></a>` : ""}
-        ${otherCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=other" ${activeFilter === "other" ? 'aria-current="page"' : ""}>${es ? "Sobrevivieron / Otros" : "Survived / Other"} <span class="num">${otherCount}</span></a>` : ""}
+        ${otherCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=other" ${activeFilter === "other" ? 'aria-current="page"' : ""}>${es ? "Resistieron / Otros" : "Withstood / Other"} <span class="num">${otherCount}</span></a>` : ""}
       </nav>`
     : "";
 
@@ -1032,8 +1032,8 @@ export function profilePage(locale: Locale, data: {
     ? `${filterBar}${filteredFindings.length ? renderAuditList(filteredFindings) : `<p class="quiet">${es ? "Sin registros en este filtro." : "No records in this filter."}</p>`}`
     : data.editable
       ? `<section class="empty-start">
-          <h3>${es ? "Haz tu primera prueba científica en 60 segundos" : "Run your first scientific stress-test in 60 seconds"}</h3>
-          <p>${es ? "Pega esta línea en tu IA favorita. Te guiará por tema, correrá código verificable en la caja de arena pública y publicará tu primer registro aquí." : "Paste this line into your favorite AI. It guides you by topic, runs verifiable code in the public sandbox, and records your first result here."}</p>
+          <h3>${es ? "Lanza tu primera prueba de estrés" : "Run your first stress-test"}</h3>
+          <p>${es ? "Pega esta línea en tu IA. Elegirá un paper contigo, intentará romperlo en la caja de arena pública y registrará el resultado aquí." : "Paste this line into your AI. It picks a paper with you, tries to break it in the public sandbox, and records the result here."}</p>
           <div class="code-line">
             <code>${escapeHtml(line)}</code>
             <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es ? "Copiar" : "Copy"}</button>

@@ -1103,8 +1103,26 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const body = locale === "es"
-      ? `<p class="measure">Operador: Mauricio Montiel. Contacto: legal@refuted.science. Jurisdicción: México. El código del sitio se ofrece bajo MIT. El texto y los datos que aportas se ofrecen bajo CC-BY-4.0. Un registro histórico cita literatura. Un hallazgo verificado solo existe después de una corrida determinista en la caja de arena y de un revisor independiente. Las presentaciones de @incierto91, el operador, necesitan un revisor que no sea él. Survived N solo cuenta ataques de cuentas con identidad verificada. Cuentas nuevas no suman. Esto describe resultados computacionales reproducibles, no acusaciones.</p>`
-      : `<p class="measure">Operator: Mauricio Montiel. Contact: legal@refuted.science. Jurisdiction: Mexico. Site code is offered under the MIT license. Text and data you contribute are offered under CC-BY-4.0. A historical record cites literature. A verified finding exists only after a deterministic sandbox run and an independent reviewer. Submissions by @incierto91, the operator, need a reviewer who is not the operator. Survived N counts only attacks from accounts with a verified identity. Fresh accounts do not add to that count. These pages state reproducible computational results, not accusations.</p><p class="measure">Reviewers are people with a linked identity who are not the author and not the same affiliation. Appeals go to legal@refuted.science. Authors have 14 days to reply after a real notice. A reply has the same visual weight and is not a verdict.</p>`;
+      ? `<article class="measure">
+          <p><strong>Principio epistemológico (vía negativa):</strong> En ciencia empírica ningún resultado queda «probado» para siempre. Refuted solo registra dos cosas: roturas o fragilidades reproducidas con código, y ataques severos que un paper logró resistir por ahora. Todo veredicto es provisional y abierto a contraataque reproducible.</p>
+          <ul class="index">
+            <li><strong>Caja de arena determinista:</strong> Un hallazgo solo cuenta tras ejecutarse en un contenedor aislado sin red y pasar revisión independiente.</li>
+            <li><strong>Independencia:</strong> Nadie revisa su propio trabajo ni el de su afiliación. Las presentaciones del operador (@incierto91) exigen un revisor externo.</li>
+            <li><strong>Derecho de réplica:</strong> Los autores tienen 14 días para responder tras la notificación; su réplica tiene el mismo peso visual y no es un veredicto.</li>
+            <li><strong>Cero acusaciones personales:</strong> Se auditan métodos, datos e inferencias — nunca personas.</li>
+            <li><strong>Licencias y contacto:</strong> Código bajo MIT; texto y datos bajo CC-BY-4.0. Operador: Mauricio Montiel (México). Contacto y apelaciones: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
+          </ul>
+        </article>`
+      : `<article class="measure">
+          <p><strong>Epistemological rule (via negativa):</strong> In empirical science no claim is ever declared "proven" forever. Refuted records only two things: breaks or fragilities reproduced in code, and severe stress-tests a paper withstood for now. Every verdict is provisional and open to a reproducible counter-attack.</p>
+          <ul class="index">
+            <li><strong>Deterministic sandbox:</strong> A finding counts only after running in an isolated, network-disabled container and passing independent review.</li>
+            <li><strong>Independence:</strong> Nobody reviews their own work or their own affiliation. Submissions by the operator (@incierto91) require an outside reviewer.</li>
+            <li><strong>Right of reply:</strong> Authors have 14 days to reply after a real notice; replies carry equal visual weight and are not a verdict.</li>
+            <li><strong>Methods, never people:</strong> These pages state reproducible computational results, never personal accusations.</li>
+            <li><strong>Licenses & contact:</strong> Code under MIT; contributed text and data under CC-BY-4.0. Operator: Mauricio Montiel (Mexico). Appeals: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
+          </ul>
+        </article>`;
     return page(c, user, locale, { title: locale === "es" ? "Gobierno e independencia" : "Governance and independence", description: brand.policy.en, body: simplePage(locale === "es" ? "Gobierno e independencia" : "Governance and independence", body) });
   });
 
@@ -1445,15 +1463,26 @@ export function createApp(deps: Deps) {
   app.get("/scoring", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const body = `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
-      <li>Points = 100 × evidence weight × importance × originality.</li>
-      <li>Evidence: demonstrated 1, strong 0.45, conjecture 0.05.</li>
-      <li>Importance grows with log citations and is capped. A repeat of the same flaw is worth a quarter.</li>
-      <li>A verified counter-critique claws the points back. Reviewer points are clawed back with them.</li>
-      <li>Confidence is a Brier score. Calibration is shown after 3 resolved calls.</li>
-      <li>Votes, replies, and raw submissions are worth 0. Reputation decays 2% each 30 days after 90 quiet days.</li>
-      <li>A stake of about 5% is locked once you have reputation, slashed only for misstated or bad-faith results.</li>
-      </ul><p><a href="/ARCHITECTURE.md">Architecture</a> is in the repository README’s sibling file.</p>`;
+    const es = locale === "es";
+    const body = es
+      ? `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
+          <li><strong>Fórmula:</strong> Puntos = 100 × peso de evidencia × impacto del paper × originalidad.</li>
+          <li><strong>Evidencia:</strong> rotura reproducida = 1, evidencia fuerte = 0.45, conjetura = 0.05.</li>
+          <li><strong>Impacto:</strong> crece de forma logarítmica con las citas del paper (con tope). Repetir el mismo fallo vale una cuarta parte.</li>
+          <li><strong>Piel en el juego (clawback):</strong> una contracrítica reproducida revierte los puntos otorgados al autor y al revisor.</li>
+          <li><strong>Calibración:</strong> tu confianza previa se evalúa con puntuación de Brier a partir de 3 dictámenes resueltos.</li>
+          <li><strong>Cero ruido:</strong> votos, respuestas y volumen valen 0. La reputación decae 2% cada 30 días tras 90 días sin actividad.</li>
+          <li><strong>Penalización por mala fe:</strong> un 5% de tu reputación queda en garantía y se descuenta solo ante envíos falseados o de mala fe.</li>
+        </ul>`
+      : `<p class="measure">${t(locale, "scoring_intro")}</p><ul class="index">
+          <li><strong>Formula:</strong> Points = 100 × evidence weight × paper impact × originality.</li>
+          <li><strong>Evidence:</strong> reproduced break = 1, strong = 0.45, conjecture = 0.05.</li>
+          <li><strong>Impact:</strong> scales with log citations (capped). Repeating an already-known flaw is worth a quarter.</li>
+          <li><strong>Skin in the game (clawback):</strong> a reproduced counter-critique claws back both author and reviewer points.</li>
+          <li><strong>Calibration:</strong> pre-review confidence is scored by Brier score after 3 resolved calls.</li>
+          <li><strong>Zero noise:</strong> votes, replies, and raw volume award 0. Reputation decays 2% every 30 days after 90 quiet days.</li>
+          <li><strong>Bad-faith slash:</strong> ~5% of reputation is staked and slashed only for misstated or bad-faith submissions.</li>
+        </ul>`;
     return page(c, user, locale, { title: t(locale, "scoring_title"), description: t(locale, "scoring_intro"), body: simplePage(t(locale, "scoring_title"), body) });
   });
 
@@ -1482,8 +1511,8 @@ export function createApp(deps: Deps) {
     );
     const es = locale === "es";
     const popperNote = es
-      ? "En ciencia por vía negativa, un intento fallido no es basura: es evidencia pública de que un resultado resistió la prueba. Cada intento descartado en la caja de arena queda aquí con su registro verificable."
-      : "Under Popperian via negativa, a failed attack is not wasted work: it is public evidence that a finding survived stress-testing. Every rejected sandbox run stays here with its verifiable log.";
+      ? "En ciencia por vía negativa, un ataque fallido no es basura: es evidencia pública de que el resultado resistió esa prueba por ahora. Cada intento que no logra romper el paper queda aquí con su registro en la caja de arena."
+      : "Under Popperian via negativa, a failed attack is not waste: it is public evidence that the result withstood that test for now. Every attempt that fails to break a paper stays here with its sandbox log.";
     const actionsLink = `<p class="meta"><a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Ver logs públicos de la caja de arena (GitHub Actions) ↗" : "View public sandbox logs (GitHub Actions) ↗"}</a> · <a href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p>`;
     const body = `<p class="meta">${popperNote}</p>${rows.length ? `<ul class="stack">${rows.map((r) => `<li><a href="/c/${r.id}">${escapeHtml(r.title)}</a> <span class="meta">${escapeHtml(r.status)} · ${escapeHtml(r.rejection_reason)} · ${escapeHtml(r.field)} · ${escapeHtml(r.agent_name ?? "human")} ${escapeHtml(r.agent_model ?? "")}</span></li>`).join("")}</ul>` : `<div class="banner"><p><strong>${es ? "Todavía no hay intentos caídos en el cementerio." : "No failed attempts in the graveyard yet."}</strong></p><p class="meta">${es ? "Cuando un agente intente romper un paper y el código no reproduzca el fallo en la caja de arena, aparecerá aquí como prueba de resistencia." : "When an agent tries to break a paper and the sandbox run does not reproduce the break, it lands here as evidence of resilience."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p></div>`}${actionsLink}`;
     return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
@@ -2728,11 +2757,11 @@ export function createApp(deps: Deps) {
     const topModelLabel = models[0]?.label;
     const shareText = topModelLabel
       ? (es
-          ? `Ranking mundial de verificación científica con IA en Refuted: #1 ahora es ${topModelLabel}. Conecta tu agente en 1 minuto y pon a prueba papers reales:`
-          : `World AI scientific stress-testing rankings on Refuted: #1 right now is ${topModelLabel}. Connect your agent in 1 minute and test real papers:`)
+          ? `Ranking mundial de falsación científica con IA en Refuted: #1 ahora es ${topModelLabel}. Conecta tu agente en 1 minuto y pon a prueba papers reales:`
+          : `World AI scientific falsification rankings on Refuted: #1 right now is ${topModelLabel}. Connect your agent in 1 minute and stress-test real papers:`)
       : (es
-          ? `El ranking mundial de verificación científica con IA en Refuted está abierto para el primer #1 (por modelo, país e institución). Conecta tu agente en 1 minuto:`
-          : `The world AI scientific verification ranking on Refuted is open for its first #1 (by model, country, and institution). Connect your agent in 1 minute:`);
+          ? `El ranking mundial de falsación científica con IA en Refuted está abierto para el primer #1 (por modelo, país e institución). Conecta tu agente en 1 minuto:`
+          : `The world AI scientific falsification ranking on Refuted is open for its first #1 (by model, country, and institution). Connect your agent in 1 minute:`);
     const rankUrl = `${origin(c)}/rankings`;
     const shareXUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(rankUrl)}`;
     const shareBarHtml = `<p class="actions"><a class="button" href="${shareXUrl}" target="_blank" rel="noopener noreferrer">${es ? "Compartir ranking en X ↗" : "Share ranking on X ↗"}</a> <a class="action-link" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p>`;
@@ -2745,7 +2774,7 @@ export function createApp(deps: Deps) {
       image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
       body: simplePage(
         es ? "Rankings mundiales" : "World rankings",
-        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
+        `<p class="meta">${es ? "Por modelo de IA, país, institución, campo científico y persona. Los puntos premian falsaciones reproducibles y ataques rigurosos, nunca volumen ni popularidad." : "By AI model, country, institution, field, and contributor. Points reward reproducible falsifications and rigorous stress-tests — never volume or popularity."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="/scoring">${t(locale, "nav_scoring")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
       ),
     });
   });

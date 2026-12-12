@@ -22,9 +22,9 @@ export function findingClass(input: {
 
 export function findingLabel(locale: Locale, kind: ReturnType<typeof findingClass>, survived: number): string {
   const en = {
-    computational_error: "Coding Discrepancy Verified",
-    fragile: "Magnitude Revised",
-    baseline_replicated: "Baseline Replicated",
+    computational_error: "Coding Error Reproduced",
+    fragile: "Fragile — Magnitude Shifted",
+    baseline_replicated: "Withstood Replication (For Now)",
     data_unavailable: "Data Unavailable",
     survived: `Survived ${survived} Red-Team Attacks`,
     nonrepro: "Non-Reproducible",
@@ -34,9 +34,9 @@ export function findingLabel(locale: Locale, kind: ReturnType<typeof findingClas
     other: "Recorded",
   };
   const es = {
-    computational_error: "Discrepancia de código verificada",
-    fragile: "Magnitud revisada",
-    baseline_replicated: "Línea de base replicada",
+    computational_error: "Error de código reproducido",
+    fragile: "Frágil — magnitud alterada",
+    baseline_replicated: "Resiste la réplica (por ahora)",
     data_unavailable: "Datos no disponibles",
     survived: `Sobrevivió ${survived} ataques`,
     nonrepro: "No reproducible",
