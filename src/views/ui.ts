@@ -301,7 +301,7 @@ export function heroHome(locale: Locale, data: {
   // Panel 2: Active Refuted tests ONLY (never mixed with historical journal retractions)
   const activeList = (data.featured ?? []).slice(0, 4);
   const featuredRows = activeList.map((f) => {
-    const classTag = f.flaw_type === "fragility" || f.flaw_type === "sensitivity"
+    const classTag = ["fragility", "sensitivity", "robustness"].includes(f.flaw_type || "")
       ? (es ? "Resultado frágil" : "Fragile result")
       : f.status === "rejected"
         ? (es ? "Sigue en pie" : "Still stands")
@@ -760,7 +760,7 @@ export function critiquePage(locale: Locale, data: {
     const pa = Math.max(6, Math.round((a / max) * 100));
     const pb = Math.max(6, Math.round((b / max) * 100));
     const fmt = (n: number) => Math.abs(n) < 1 ? Number(n.toFixed(4)).toString() : Number(n.toFixed(2)).toString();
-    const isFrag = c.flaw_type === "fragility" || c.flaw_type === "sensitivity";
+    const isFrag = ["fragility", "sensitivity", "robustness"].includes(c.flaw_type);
     const isPval = a > 0 && a < 1 && b > 0 && b < 1;
     return `<div class="cert-bars">
       ${isPval ? `<p class="meta" style="margin:0 0 8px"><strong>${es ? "Primero el matiz:" : "Nuance first:"}</strong> ${es ? "un valor p por sí solo no prueba ni derrumba un estudio. Si el efecto real apenas cambió, esto señala fragilidad estadística en un escenario hipotético — no fraude ni error de datos." : "a p-value alone neither proves nor refutes a study. If the real effect barely moved, this flags statistical fragility under a hypothetical scenario — not fraud or a data error."}</p>` : ""}
@@ -842,7 +842,7 @@ export function critiquePage(locale: Locale, data: {
     ? (es ? "Retractado por la revista (archivo histórico — no es una prueba de Refuted)" : "Retracted by the journal (historical archive — not a Refuted takedown)")
     : data.recordKind === "historical"
       ? (es ? "Caso histórico de la literatura científica" : "Historical case from the scientific literature")
-      : (c.flaw_type === "fragility" || c.flaw_type === "sensitivity")
+      : (["fragility", "sensitivity", "robustness"].includes(c.flaw_type))
         ? (es ? "Resultado frágil — el efecto sigue ahí, pero el umbral estadístico depende de muy pocos casos" : "Fragile result — the effect still holds, but the statistical threshold hinges on very few cases")
         : failedSandbox
           ? (es ? "El estudio resistió esta prueba" : "The study survived this test")
@@ -888,7 +888,7 @@ export function critiquePage(locale: Locale, data: {
         <p>${escapeHtml(c.original_result)}</p>
       </div>
       <div class="cert-pair-box after">
-        <span>${(c.flaw_type === "fragility" || c.flaw_type === "sensitivity") ? (es ? "Escenario hipotético (sensibilidad)" : "Hypothetical scenario (sensitivity)") : (es ? "Resultado al ponerlo a prueba" : "What the test found")}</span>
+        <span>${(["fragility", "sensitivity", "robustness"].includes(c.flaw_type)) ? (es ? "Escenario hipotético (sensibilidad)" : "Hypothetical scenario (sensitivity)") : (es ? "Resultado al ponerlo a prueba" : "What the test found")}</span>
         <p>${escapeHtml(c.corrected_result)}</p>
       </div>
     </div>

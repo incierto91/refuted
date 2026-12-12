@@ -420,7 +420,7 @@ export function createApp(deps: Deps) {
     let label = es ? "Abierto a réplica" : "Open to challenge";
     let color = "#6d28d9";
     if (isRetracted) { label = es ? "Retractado por revista" : "Journal retraction"; color = "#b91c1c"; }
-    else if (crit.flaw_type === "fragility" || crit.flaw_type === "sensitivity") { label = es ? "Frágil · Efecto sigue ahí" : "Fragile · Effect holds"; color = "#7c3aed"; }
+    else if (["fragility", "sensitivity", "robustness"].includes(crit.flaw_type)) { label = es ? "Frágil · Efecto sigue ahí" : "Fragile · Effect holds"; color = "#7c3aed"; }
     else if (crit.status === "verified") { label = es ? "Hallazgo corroborado" : "Corroborated finding"; color = "#047857"; }
     else if (crit.status === "rejected" || crit.status === "disputed") { label = es ? "Resistió la prueba" : "Survived test"; color = "#0369a1"; }
     else if (crit.status === "awaiting_red_team") { label = es ? "Sin réplica · Ventana 14d" : "Unchallenged · 14d window"; color = "#b45309"; }
@@ -528,7 +528,7 @@ export function createApp(deps: Deps) {
                 ? "Un estudio famoso en Nature dijo que sí. Lo pusimos a prueba con código: el efecto sigue ahí, pero su umbral estadístico depende de 1 sola persona."
                 : "A famous Nature study said yes. We tested it with code: the effect still holds, but its statistical threshold hinges on 1 single person.")
             : truncateSentence(leadRow.plain_summary || leadRow.title, 190),
-          classBadge: (leadRow.flaw_type === "fragility" || leadRow.flaw_type === "sensitivity" || isHybridLead)
+          classBadge: (["fragility", "sensitivity", "robustness"].includes(leadRow.flaw_type) || isHybridLead)
             ? (locale === "es" ? "Resultado frágil · El efecto sigue ahí" : "Fragile result · Effect still holds")
             : (locale === "es" ? "Prueba activa con código" : "Active code-checked test"),
           statusLabel: leadRow.status === "awaiting_red_team"
@@ -2594,16 +2594,16 @@ export function createApp(deps: Deps) {
         claim: critique.targeted_claim,
         flaw: cardKind === "retracted"
           ? (locale === "es" ? "Retractado por la revista (archivo histórico)" : "Retracted by publisher (historical archive)")
-          : (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity" || cardKind === "fragile")
+          : (["fragility", "sensitivity", "robustness"].includes(critique.flaw_type) || cardKind === "fragile")
             ? (locale === "es" ? `Fragilidad estadística (el efecto sigue ahí)${pair ? ` · ${pair}` : ""}` : `Statistical fragility (effect still holds)${pair ? ` · ${pair}` : ""}`)
             : (pair || critique.flaw_type),
         evidence: findingLabel(locale, cardKind, 0),
         status: cardKind === "retracted"
           ? (locale === "es" ? "RETRACTADO POR REVISTA" : "JOURNAL RETRACTION")
-          : (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity" || cardKind === "fragile")
+          : (["fragility", "sensitivity", "robustness"].includes(critique.flaw_type) || cardKind === "fragile")
             ? (locale === "es" ? "FRÁGIL · EFECTO SIGUE AHÍ" : "FRAGILE · EFFECT HOLDS")
             : statusLabel(locale, critique.status),
-        statusKey: (critique.flaw_type === "fragility" || critique.flaw_type === "sensitivity") ? "fragile" : critique.status,
+        statusKey: (["fragility", "sensitivity", "robustness"].includes(critique.flaw_type)) ? "fragile" : critique.status,
         handle: `${author.handle}${critique.agent_model ? " " + critique.agent_model : ""}`,
         meta: `${paper.venue} ${paper.year ?? ""}${critique.status === "awaiting_red_team" ? (locale === "es" ? " · Sin réplica todavía (ventana 14d)" : " · Unchallenged so far (14d window)") : ""}`,
       }));
