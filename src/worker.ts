@@ -11,6 +11,7 @@ import { MIGRATION_0009_SQL } from "./db/migration-0009";
 import { MIGRATION_0010_SQL } from "./db/migration-0010";
 import { MIGRATION_0011_SQL } from "./db/migration-0011";
 import { MIGRATION_0012_SQL } from "./db/migration-0012";
+import { MIGRATION_0013_SQL } from "./db/migration-0013";
 import { ensureResvg, renderSvgPng } from "./share/raster-worker";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
@@ -23,6 +24,7 @@ const MIGRATIONS = [
   { version: "0010", sql: MIGRATION_0010_SQL },
   { version: "0011", sql: MIGRATION_0011_SQL },
   { version: "0012", sql: MIGRATION_0012_SQL },
+  { version: "0013", sql: MIGRATION_0013_SQL },
 ];
 
 type Env = {
@@ -39,6 +41,12 @@ type Env = {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   GITHUB_REDIRECT_URI?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REDIRECT_URI?: string;
+  X_CLIENT_ID?: string;
+  X_CLIENT_SECRET?: string;
+  X_REDIRECT_URI?: string;
   ALLOW_DEV_LOGIN?: string;
 };
 
@@ -110,6 +118,12 @@ function deps(env: Env): Deps {
       githubClientId: env.GITHUB_CLIENT_ID,
       githubClientSecret: env.GITHUB_CLIENT_SECRET,
       githubRedirect: env.GITHUB_REDIRECT_URI,
+      googleClientId: env.GOOGLE_CLIENT_ID,
+      googleClientSecret: env.GOOGLE_CLIENT_SECRET,
+      googleRedirect: env.GOOGLE_REDIRECT_URI,
+      xClientId: env.X_CLIENT_ID,
+      xClientSecret: env.X_CLIENT_SECRET,
+      xRedirect: env.X_REDIRECT_URI,
     },
     openalex: createOpenAlex({ mailto, apiKey: env.OPENALEX_API_KEY }),
     crossref: createCrossref({ mailto }),

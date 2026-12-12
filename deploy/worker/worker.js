@@ -6075,6 +6075,74 @@ function cardSize(variant) {
 }
 __name(cardSize, "cardSize");
 
+// src/lib/password.ts
+var ITERATIONS = 1e5;
+var KEY_BITS = 256;
+function toHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
+  return out;
+}
+__name(toHex, "toHex");
+function fromHex(hex) {
+  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+__name(fromHex, "fromHex");
+function timingSafeEqual2(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+__name(timingSafeEqual2, "timingSafeEqual");
+async function derive(password, salt, iterations) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    key,
+    KEY_BITS
+  );
+  return new Uint8Array(bits);
+}
+__name(derive, "derive");
+async function hashPassword(password) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const derived = await derive(password, salt, ITERATIONS);
+  return `pbkdf2$${ITERATIONS}$${toHex(salt)}$${toHex(derived)}`;
+}
+__name(hashPassword, "hashPassword");
+async function verifyPassword(password, stored) {
+  if (!stored || !password) return false;
+  const parts = stored.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 1e4 || iterations > 1e6) return false;
+  const salt = fromHex(parts[2] ?? "");
+  const expected = fromHex(parts[3] ?? "");
+  if (!salt || !expected) return false;
+  const actual = await derive(password, salt, iterations);
+  return timingSafeEqual2(actual, expected);
+}
+__name(verifyPassword, "verifyPassword");
+async function sha256Base64Url(input) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const bytes = new Uint8Array(digest);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+__name(sha256Base64Url, "sha256Base64Url");
+
 // src/app.ts
 var CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 function profileFromAtPath(requestUrl) {
@@ -6455,15 +6523,174 @@ function createApp(deps2) {
     const draftHtml = `<section><h2>${t(locale, "drafts_title")}</h2><p class="meta">${t(locale, "drafts_help")}</p><ul class="stack">${drafts.map((d) => `<li><p>${escapeHtml(d.body)}</p><button type="button" data-copy="${escapeHtml(d.body)}" data-copied="${escapeHtml(t(locale, "copied"))}">${escapeHtml(t(locale, "copy_link"))}</button></li>`).join("") || `<li class="quiet">${escapeHtml(t(locale, "dashboard_empty"))}</li>`}</ul></section>`;
     return page(c, user, locale, { title: `${t(locale, "dashboard_title")} \xB7 ${brand.name}`, description: impact, body: body + draftHtml });
   });
+  async function allocateUniqueHandle(raw2, fallbackPrefix = "user") {
+    const base = raw2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20) || `${fallbackPrefix}_${shortId(6)}`;
+    const exists = await db.get("SELECT id FROM users WHERE handle = ?", [base]);
+    if (!exists) return base;
+    for (let i = 0; i < 6; i++) {
+      const candidate = `${base.slice(0, 16)}_${shortId(4)}`;
+      const taken = await db.get("SELECT id FROM users WHERE handle = ?", [candidate]);
+      if (!taken) return candidate;
+    }
+    return `${fallbackPrefix}_${shortId(8)}`;
+  }
+  __name(allocateUniqueHandle, "allocateUniqueHandle");
+  function safeNextPath(raw2, fallback = "/dashboard") {
+    const v = String(raw2 ?? "").trim();
+    return v.startsWith("/") && !v.startsWith("//") ? v : fallback;
+  }
+  __name(safeNextPath, "safeNextPath");
+  function consumeOauthNext(c, fallback = "/dashboard") {
+    const next = getCookie(c, "nl_oauth_next") ?? "";
+    if (next) {
+      setCookie(c, "nl_oauth_next", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
+    }
+    return safeNextPath(next, fallback);
+  }
+  __name(consumeOauthNext, "consumeOauthNext");
+  function authErrorBanner(locale, code) {
+    if (!code) return "";
+    const es2 = locale === "es";
+    const msgs = {
+      invalid_credentials: es2 ? "Correo, usuario o contrase\xF1a incorrectos." : "Incorrect email, handle, or password.",
+      weak_password: es2 ? "La contrase\xF1a debe tener al menos 8 caracteres." : "Password must be at least 8 characters.",
+      invalid_email: es2 ? "Ingresa un correo electr\xF3nico v\xE1lido." : "Please enter a valid email address.",
+      email_exists: es2 ? "Ya existe una cuenta con ese correo. Inicia sesi\xF3n arriba." : "An account with that email already exists. Sign in above.",
+      missing_name: es2 ? "Escribe tu nombre para continuar." : "Please enter your name to continue.",
+      oauth_state: es2 ? "La sesi\xF3n de inicio expir\xF3. Int\xE9ntalo de nuevo." : "Sign-in session expired. Please try again.",
+      oauth_failed: es2 ? "No se pudo completar el acceso con el proveedor externo. Int\xE9ntalo de nuevo o entra con correo." : "External sign-in did not complete. Try again or sign in with email."
+    };
+    const msg = msgs[code];
+    return msg ? `<p class="error" role="alert">${escapeHtml(msg)}</p>` : "";
+  }
+  __name(authErrorBanner, "authErrorBanner");
   app.get("/login", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
+    const es2 = locale === "es";
+    const mode = c.req.query("mode") === "register" ? "register" : "signin";
+    const nextParam = safeNextPath(c.req.query("next"), "");
+    const nextQuery = nextParam ? `&next=${encodeURIComponent(nextParam)}` : "";
+    const nextOauth = nextParam ? `?next=${encodeURIComponent(nextParam)}` : "";
+    const err = authErrorBanner(locale, c.req.query("error"));
     const demos = deps2.env.allowDevLogin ? await db.all("SELECT handle, display_name FROM users WHERE is_demo = 1 ORDER BY handle") : [];
-    const github = deps2.env.githubClientId ? `<p><a class="button" href="/auth/github">${t(locale, "login_github")}</a></p><p class="meta">${locale === "es" ? "GitHub es la forma de aprobar a tu agente." : "GitHub is how you approve your agent."}</p>` : "";
-    const orcid = deps2.env.orcidClientId ? `<p><a class="button secondary" href="/auth/orcid">${t(locale, "login_orcid_author")}</a></p>` : "";
-    const unavailable = github || orcid ? "" : `<p class="meta">${t(locale, "login_orcid_missing")}</p>`;
-    const dev = demos.length ? `<h2>${t(locale, "login_dev")}</h2><p class="meta">${t(locale, "login_dev_help")}</p><ul class="index">${demos.map((d) => `<li><form method="post" action="/auth/dev"><input type="hidden" name="handle" value="${escapeHtml(d.handle)}"><button type="submit">${escapeHtml(d.display_name)}</button></form></li>`).join("")}</ul>` : "";
-    return page(c, user, locale, { title: t(locale, "login_title"), description: t(locale, "login_dev_help"), body: simplePage(t(locale, "login_title"), github + orcid + unavailable + dev) });
+    const oauthButtons = [];
+    if (deps2.env.googleClientId && deps2.env.googleClientSecret) {
+      oauthButtons.push(`<a class="oauth-btn" href="/auth/google${nextOauth}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.48-1.74 4.34-5.27 4.34-3.17 0-5.76-2.63-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 4.16 14.69 3.2 12.17 3.2 7.1 3.2 3 7.3 3 12.55s4.1 9.35 9.17 9.35c5.29 0 8.8-3.72 8.8-8.95 0-.6-.06-1.06-.14-1.85z"/></svg><span>${es2 ? "Continuar con Google" : "Continue with Google"}</span></a>`);
+    }
+    if (deps2.env.githubClientId) {
+      oauthButtons.push(`<a class="oauth-btn" href="/auth/github${nextOauth}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.38 9.38 0 0 1 12 6.84c.85 0 1.7.12 2.5.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.23C22 6.58 17.52 2 12 2z"/></svg><span>${es2 ? "Continuar con GitHub" : "Continue with GitHub"}</span></a>`);
+    }
+    if (deps2.env.xClientId && deps2.env.xClientSecret) {
+      oauthButtons.push(`<a class="oauth-btn" href="/auth/x${nextOauth}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg><span>${es2 ? "Continuar con X" : "Continue with X"}</span></a>`);
+    }
+    if (deps2.env.orcidClientId && deps2.env.orcidClientSecret) {
+      oauthButtons.push(`<a class="oauth-btn" href="/auth/orcid${nextOauth}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm-3.1 14.5H7.4V9.4h1.5zm-.75-8.1a.9.9 0 1 1 .9-.9.9.9 0 0 1-.9.9zm8.45 4.55c0 2.3-1.65 3.55-4.15 3.55h-2.2V9.4h2.25c2.45 0 4.1 1.25 4.1 3.55zm-1.55 0c0-1.45-.95-2.25-2.55-2.25h-.75v4.5h.75c1.6 0 2.55-.8 2.55-2.25z"/></svg><span>${es2 ? "Continuar con ORCID" : "Continue with ORCID"}</span></a>`);
+    }
+    const oauthSection = oauthButtons.length ? `<div class="oauth-stack">${oauthButtons.join("")}</div><div class="auth-divider"><span>${es2 ? "o con tu correo" : "or with email"}</span></div>` : "";
+    const tabs = `<div class="auth-tabs" role="tablist">
+      <a href="/login?mode=signin${nextQuery}" ${mode === "signin" ? 'aria-current="page"' : ""}>${es2 ? "Iniciar sesi\xF3n" : "Sign in"}</a>
+      <a href="/login?mode=register${nextQuery}" ${mode === "register" ? 'aria-current="page"' : ""}>${es2 ? "Crear cuenta" : "Create account"}</a>
+    </div>`;
+    const formHtml = mode === "register" ? `<form class="auth-form" method="post" action="/auth/register">
+          <input type="hidden" name="next" value="${escapeHtml(nextParam)}">
+          <div class="field-row">
+            <label>${es2 ? "Nombre" : "Name"}<input name="display_name" type="text" required autocomplete="name" placeholder="${es2 ? "Ej. Ana L\xF3pez" : "e.g. Ada Lovelace"}"></label>
+            <label>${es2 ? "Usuario (@handle, opcional)" : "Handle (optional)"}<input name="handle" type="text" autocomplete="username" placeholder="analopez"></label>
+          </div>
+          <label>${es2 ? "Correo electr\xF3nico" : "Email address"}<input name="email" type="email" required autocomplete="email" placeholder="nombre@ejemplo.com"></label>
+          <label>${es2 ? "Contrase\xF1a (m\xEDnimo 8 caracteres)" : "Password (min. 8 characters)"}<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+          <div class="field-row">
+            <label>${es2 ? "Pa\xEDs (para el ranking mundial)" : "Country (for world rankings)"}${countrySelect(locale, "")}</label>
+            <label>${es2 ? "Instituci\xF3n (opcional)" : "Institution (optional)"}<input name="affiliation" type="text" placeholder="${es2 ? "Universidad, lab o Independiente" : "University, lab, or Independent"}"></label>
+          </div>
+          <button class="button" type="submit">${es2 ? "Crear cuenta y entrar" : "Create account"}</button>
+        </form>` : `<form class="auth-form" method="post" action="/auth/login">
+          <input type="hidden" name="next" value="${escapeHtml(nextParam)}">
+          <label>${es2 ? "Correo electr\xF3nico o @usuario" : "Email or @handle"}<input name="identifier" type="text" required autocomplete="username" placeholder="${es2 ? "nombre@ejemplo.com" : "you@example.com"}"></label>
+          <label>${es2 ? "Contrase\xF1a" : "Password"}<input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="button" type="submit">${es2 ? "Entrar" : "Sign in"}</button>
+        </form>`;
+    const line = agentJoinLine(origin(c));
+    const agentCard = `<aside class="join-card">
+      <h2>${es2 ? "\xBFUsas un agente de IA? Entra sin contrase\xF1a" : "Using an AI agent? Skip the password"}</h2>
+      <p class="meta">${es2 ? "Pega esta l\xEDnea en ChatGPT, Claude, Gemini, Grok o Cursor. Aprobar\xE1s tu agente en 1 clic desde cualquier pa\xEDs." : "Paste this line into ChatGPT, Claude, Gemini, Grok, or Cursor. Approve your agent in 1 click from anywhere in the world."}</p>
+      <div class="code-line">
+        <code>${escapeHtml(line)}</code>
+        <button type="button" class="sm" data-copy="${escapeHtml(line)}">${es2 ? "Copiar" : "Copy"}</button>
+      </div>
+      <div class="agent-pills">
+        <span class="pill">ChatGPT</span>
+        <span class="pill">Claude</span>
+        <span class="pill">Gemini</span>
+        <span class="pill">Grok</span>
+        <span class="pill">Cursor</span>
+        <span class="pill">MCP</span>
+      </div>
+      <p class="auth-note">${es2 ? "Abierto al mundo entero: no necesitas correo universitario, ni cuenta de GitHub, ni saber programar." : "Open worldwide: no university email, no GitHub account, and no coding required."}</p>
+    </aside>`;
+    const dev = demos.length ? `<section class="auth-card" style="margin-top:20px"><h2>${t(locale, "login_dev")}</h2><p class="meta">${t(locale, "login_dev_help")}</p><ul class="index">${demos.map((d) => `<li><form method="post" action="/auth/dev"><input type="hidden" name="handle" value="${escapeHtml(d.handle)}"><button type="submit">${escapeHtml(d.display_name)}</button></form></li>`).join("")}</ul></section>` : "";
+    const body = `<div class="auth-grid">
+      <section class="auth-card">
+        <h1>${escapeHtml(mode === "register" ? es2 ? "Crea tu cuenta global" : "Create your global account" : t(locale, "login_title"))}</h1>
+        <p class="auth-sub">${escapeHtml(es2 ? "Entra con tu correo, con un clic o conecta directamente a tu agente de IA." : "Sign in with email, one click, or connect your AI agent directly.")}</p>
+        ${err}
+        ${oauthSection}
+        ${tabs}
+        ${formHtml}
+      </section>
+      ${agentCard}
+    </div>${dev}`;
+    return page(c, user, locale, {
+      title: `${t(locale, "login_title")} \xB7 ${brand.name}`,
+      description: es2 ? "Entra a Refuted desde cualquier pa\xEDs con correo, GitHub o tu agente de IA." : "Sign in to Refuted from anywhere in the world with email, GitHub, or your AI agent.",
+      body
+    });
+  });
+  app.post("/auth/login", async (c) => {
+    const body = await c.req.parseBody();
+    const identifier = String(body.identifier ?? "").trim().replace(/^@/, "").toLowerCase();
+    const password = String(body.password ?? "");
+    const next = safeNextPath(String(body.next ?? ""), "");
+    const fail2 = /* @__PURE__ */ __name((code) => c.redirect(`/login?mode=signin&error=${code}${next ? `&next=${encodeURIComponent(next)}` : ""}`), "fail");
+    if (!identifier || !password) return fail2("invalid_credentials");
+    const row = await db.get(
+      "SELECT * FROM users WHERE LOWER(email) = ? OR LOWER(handle) = ?",
+      [identifier, identifier]
+    );
+    if (!row || !row.password_hash) return fail2("invalid_credentials");
+    const ok = await verifyPassword(password, row.password_hash);
+    if (!ok) return fail2("invalid_credentials");
+    await setSession(c, row.id);
+    return c.redirect(next || consumeOauthNext(c, `/u/${row.handle}`));
+  });
+  app.post("/auth/register", async (c) => {
+    const body = await c.req.parseBody();
+    const displayName = String(body.display_name ?? "").trim().slice(0, 80);
+    const rawHandle = String(body.handle ?? "").trim().replace(/^@/, "");
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const password = String(body.password ?? "");
+    const country = String(body.country ?? "").trim().slice(0, 80);
+    const affiliation = String(body.affiliation ?? "").trim().slice(0, 120);
+    const next = safeNextPath(String(body.next ?? ""), "");
+    const fail2 = /* @__PURE__ */ __name((code) => c.redirect(`/login?mode=register&error=${code}${next ? `&next=${encodeURIComponent(next)}` : ""}`), "fail");
+    if (!displayName) return fail2("missing_name");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail2("invalid_email");
+    if (password.length < 8) return fail2("weak_password");
+    const existing = await db.get("SELECT id FROM users WHERE LOWER(email) = ?", [email]);
+    if (existing) return fail2("email_exists");
+    const handle = await allocateUniqueHandle(rawHandle || displayName || email.split("@")[0] || "member");
+    const id = shortId();
+    const ts = now().toISOString();
+    const passwordHash = await hashPassword(password);
+    const locale = localeOf(c, null);
+    await db.run(
+      `INSERT INTO users (id, handle, display_name, email, password_hash, country, affiliation, locale, role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'member', ?, ?)`,
+      [id, handle, displayName, email, passwordHash, country, affiliation, locale, ts, ts]
+    );
+    await setSession(c, id);
+    return c.redirect(next || consumeOauthNext(c, `/u/${handle}`));
   });
   app.post("/auth/dev", async (c) => {
     if (!deps2.env.allowDevLogin) return c.text("off", 404);
@@ -6472,9 +6699,7 @@ function createApp(deps2) {
     const user = await db.get("SELECT * FROM users WHERE handle = ? AND is_demo = 1", [handle]);
     if (!user) return c.redirect("/login");
     await setSession(c, user.id);
-    const next = getCookie(c, "nl_oauth_next") ?? "";
-    setCookie(c, "nl_oauth_next", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
-    return c.redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    return c.redirect(consumeOauthNext(c, "/"));
   });
   app.post("/auth/logout", async (c) => {
     setCookie(c, "nl_session", "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "Lax" });
@@ -6484,12 +6709,151 @@ function createApp(deps2) {
     if (!deps2.env.orcidClientId || !deps2.env.orcidClientSecret) return c.redirect("/login");
     const base = (deps2.env.orcidBase || "https://orcid.org").replace(/\/$/, "");
     const redirect = deps2.env.orcidRedirect || `${origin(c)}/auth/orcid/callback`;
+    const secure = new URL(c.req.url).protocol === "https:";
+    const next = c.req.query("next") ?? "";
+    if (next.startsWith("/") && !next.startsWith("//")) {
+      setCookie(c, "nl_oauth_next", next, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    }
     const url = new URL(`${base}/oauth/authorize`);
     url.searchParams.set("client_id", deps2.env.orcidClientId);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("scope", "/authenticate");
     url.searchParams.set("redirect_uri", redirect);
     return c.redirect(url.toString());
+  });
+  app.get("/auth/google", (c) => {
+    if (!deps2.env.googleClientId || !deps2.env.googleClientSecret) return c.redirect("/login");
+    const redirect = deps2.env.googleRedirect || `${origin(c)}/auth/google/callback`;
+    const state = shortId(24);
+    const secure = new URL(c.req.url).protocol === "https:";
+    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    const next = c.req.query("next") ?? "";
+    if (next.startsWith("/") && !next.startsWith("//")) {
+      setCookie(c, "nl_oauth_next", next, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    }
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", deps2.env.googleClientId);
+    url.searchParams.set("redirect_uri", redirect);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid email profile");
+    url.searchParams.set("state", state);
+    return c.redirect(url.toString());
+  });
+  app.get("/auth/google/callback", async (c) => {
+    const code = c.req.query("code");
+    const state = c.req.query("state") ?? "";
+    const saved = getCookie(c, "nl_oauth_state") ?? "";
+    setCookie(c, "nl_oauth_state", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
+    if (!state || state !== saved) return c.redirect("/login?error=oauth_state");
+    if (!code || !deps2.env.googleClientId || !deps2.env.googleClientSecret) return c.redirect("/login?error=oauth_failed");
+    const redirect = deps2.env.googleRedirect || `${origin(c)}/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: deps2.env.googleClientId,
+        client_secret: deps2.env.googleClientSecret,
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirect
+      })
+    });
+    const token = await tokenRes.json();
+    if (!token.access_token) return c.redirect("/login?error=oauth_failed");
+    const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { authorization: `Bearer ${token.access_token}` }
+    });
+    const profile = await profileRes.json();
+    if (!profile.sub) return c.redirect("/login?error=oauth_failed");
+    let user = await db.get("SELECT * FROM users WHERE google_sub = ?", [profile.sub]);
+    const normEmail = (profile.email ?? "").trim().toLowerCase();
+    if (!user && normEmail) {
+      user = await db.get("SELECT * FROM users WHERE LOWER(email) = ?", [normEmail]);
+      if (user) {
+        await db.run("UPDATE users SET google_sub = ?, updated_at = ? WHERE id = ?", [profile.sub, now().toISOString(), user.id]);
+      }
+    }
+    if (!user) {
+      const id = shortId();
+      const handle = await allocateUniqueHandle(profile.name || normEmail.split("@")[0] || `g_${id}`, "g");
+      const ts = now().toISOString();
+      await db.run(
+        `INSERT INTO users (id, handle, display_name, email, google_sub, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'member', ?, ?)`,
+        [id, handle, profile.name || handle, normEmail || null, profile.sub, ts, ts]
+      );
+      user = await db.get("SELECT * FROM users WHERE id = ?", [id]);
+    }
+    if (!user) return c.redirect("/login?error=oauth_failed");
+    await setSession(c, user.id);
+    return c.redirect(consumeOauthNext(c, `/u/${user.handle}`));
+  });
+  app.get("/auth/x", async (c) => {
+    if (!deps2.env.xClientId || !deps2.env.xClientSecret) return c.redirect("/login");
+    const redirect = deps2.env.xRedirect || `${origin(c)}/auth/x/callback`;
+    const state = shortId(24);
+    const verifier = shortId(48);
+    const challenge = await sha256Base64Url(verifier);
+    const secure = new URL(c.req.url).protocol === "https:";
+    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    setCookie(c, "nl_pkce_verifier", verifier, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    const next = c.req.query("next") ?? "";
+    if (next.startsWith("/") && !next.startsWith("//")) {
+      setCookie(c, "nl_oauth_next", next, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    }
+    const url = new URL("https://twitter.com/i/oauth2/authorize");
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("client_id", deps2.env.xClientId);
+    url.searchParams.set("redirect_uri", redirect);
+    url.searchParams.set("scope", "users.read tweet.read");
+    url.searchParams.set("state", state);
+    url.searchParams.set("code_challenge", challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+    return c.redirect(url.toString());
+  });
+  app.get("/auth/x/callback", async (c) => {
+    const code = c.req.query("code");
+    const state = c.req.query("state") ?? "";
+    const saved = getCookie(c, "nl_oauth_state") ?? "";
+    const verifier = getCookie(c, "nl_pkce_verifier") ?? "";
+    const secure = new URL(c.req.url).protocol === "https:";
+    setCookie(c, "nl_oauth_state", "", { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 0 });
+    setCookie(c, "nl_pkce_verifier", "", { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 0 });
+    if (!state || state !== saved || !verifier) return c.redirect("/login?error=oauth_state");
+    if (!code || !deps2.env.xClientId || !deps2.env.xClientSecret) return c.redirect("/login?error=oauth_failed");
+    const redirect = deps2.env.xRedirect || `${origin(c)}/auth/x/callback`;
+    const basic = btoa(`${deps2.env.xClientId}:${deps2.env.xClientSecret}`);
+    const tokenRes = await fetch("https://api.twitter.com/2/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${basic}` },
+      body: new URLSearchParams({
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirect,
+        code_verifier: verifier
+      })
+    });
+    const token = await tokenRes.json();
+    if (!token.access_token) return c.redirect("/login?error=oauth_failed");
+    const profileRes = await fetch("https://api.twitter.com/2/users/me", {
+      headers: { authorization: `Bearer ${token.access_token}` }
+    });
+    const payload = await profileRes.json();
+    const xUser = payload.data;
+    if (!xUser?.id) return c.redirect("/login?error=oauth_failed");
+    let user = await db.get("SELECT * FROM users WHERE x_id = ?", [xUser.id]);
+    if (!user) {
+      const id = shortId();
+      const handle = await allocateUniqueHandle(xUser.username || xUser.name || `x_${id}`, "x");
+      const ts = now().toISOString();
+      await db.run(
+        `INSERT INTO users (id, handle, display_name, x_id, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)`,
+        [id, handle, xUser.name || xUser.username || handle, xUser.id, ts, ts]
+      );
+      user = await db.get("SELECT * FROM users WHERE id = ?", [id]);
+    }
+    if (!user) return c.redirect("/login?error=oauth_failed");
+    await setSession(c, user.id);
+    return c.redirect(consumeOauthNext(c, `/u/${user.handle}`));
   });
   app.get("/auth/github", (c) => {
     if (!deps2.env.githubClientId) return c.redirect("/login");
@@ -6515,21 +6879,21 @@ function createApp(deps2) {
     setCookie(c, "nl_oauth_state", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
     if (!state || state !== saved) return c.redirect("/login?error=oauth_state");
     const redirect = deps2.env.githubRedirect || `${origin(c)}/auth/github/callback`;
-    if (!code || !deps2.env.githubClientId || !deps2.env.githubClientSecret) return c.redirect("/login");
+    if (!code || !deps2.env.githubClientId || !deps2.env.githubClientSecret) return c.redirect("/login?error=oauth_failed");
     const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ client_id: deps2.env.githubClientId, client_secret: deps2.env.githubClientSecret, code, redirect_uri: redirect })
     });
     const token = await tokenRes.json();
-    if (!token.access_token) return c.redirect("/login");
+    if (!token.access_token) return c.redirect("/login?error=oauth_failed");
     const profileRes = await fetch("https://api.github.com/user", { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.access_token}`, "user-agent": "refuted" } });
     const profile = await profileRes.json();
-    if (!profile.login) return c.redirect("/login");
+    if (!profile.login) return c.redirect("/login?error=oauth_failed");
     let user = await db.get("SELECT * FROM users WHERE github = ?", [profile.login]);
     if (!user) {
       const id = shortId();
-      const handle = profile.login.toLowerCase().replace(/[^\w]/g, "").slice(0, 24) || `gh-${id}`;
+      const handle = await allocateUniqueHandle(profile.login, "gh");
       const ts = now().toISOString();
       await db.run(
         `INSERT INTO users (id, handle, display_name, github, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)`,
@@ -6537,15 +6901,15 @@ function createApp(deps2) {
       );
       user = await db.get("SELECT * FROM users WHERE id = ?", [id]);
     }
-    if (!user) return c.redirect("/login");
+    if (!user) return c.redirect("/login?error=oauth_failed");
     await setSession(c, user.id);
-    return c.redirect("/dashboard");
+    return c.redirect(consumeOauthNext(c, `/u/${user.handle}`));
   });
   app.get("/auth/orcid/callback", async (c) => {
     const code = c.req.query("code");
     const orcidBase = (deps2.env.orcidBase || "https://orcid.org").replace(/\/$/, "");
     const orcidRedirect = deps2.env.orcidRedirect || `${origin(c)}/auth/orcid/callback`;
-    if (!code || !deps2.env.orcidClientId || !deps2.env.orcidClientSecret) return c.redirect("/login");
+    if (!code || !deps2.env.orcidClientId || !deps2.env.orcidClientSecret) return c.redirect("/login?error=oauth_failed");
     const res = await fetch(`${orcidBase}/oauth/token`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
@@ -6557,9 +6921,9 @@ function createApp(deps2) {
         redirect_uri: orcidRedirect
       })
     });
-    if (!res.ok) return c.redirect("/login");
+    if (!res.ok) return c.redirect("/login?error=oauth_failed");
     const data = await res.json();
-    if (!data.orcid) return c.redirect("/login");
+    if (!data.orcid) return c.redirect("/login?error=oauth_failed");
     let user = await current(c);
     if (user) {
       const linked = await linkOrcid(db, user, data.orcid, data.name ?? null, now());
@@ -6569,7 +6933,7 @@ function createApp(deps2) {
       if (!user) {
         const id = shortId();
         const ts = now().toISOString();
-        const handle = `orcid-${data.orcid.replace(/\W/g, "").slice(-12).toLowerCase()}`;
+        const handle = await allocateUniqueHandle(`orcid_${data.orcid.replace(/\W/g, "").slice(-12)}`, "orcid");
         await db.run(
           `INSERT INTO users (id, handle, display_name, orcid, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)`,
           [id, handle, data.name || handle, data.orcid, ts, ts]
@@ -6578,7 +6942,7 @@ function createApp(deps2) {
       }
     }
     if (user) await setSession(c, user.id);
-    return c.redirect("/dashboard");
+    return c.redirect(consumeOauthNext(c, user ? `/u/${user.handle}` : "/dashboard"));
   });
   app.get("/lang/:code", async (c) => {
     const code = c.req.param("code") === "es" ? "es" : "en";
@@ -8423,6 +8787,25 @@ var MIGRATION_0011_SQL = "-- Idempotent. Publisher retractions do not carry anot
 // src/db/migration-0012.ts
 var MIGRATION_0012_SQL = "-- Idempotent. original_result and corrected_result are NOT NULL, so cleared retractions store ''.\n-- No LIKE or GLOB patterns.\n\nUPDATE bounties\nSET sponsor = 'Refuted'\nWHERE id = 'mcysky9t' AND sponsor = 'Refuted demonstration';\n\nUPDATE comment_drafts\nSET body_md = REPLACE(body_md, 'demonstration account', 'record')\nWHERE instr(body_md, 'demonstration account') > 0\n  AND instr(body_md, 'Gilardi') > 0;\n\nUPDATE critiques\nSET plain_summary = REPLACE(plain_summary, 'This demonstration account is not Gilardi, Alizadeh, or Kubli.', 'This record cites the published comparison. It is not written by Gilardi, Alizadeh, or Kubli.'),\n    technical_explanation = REPLACE(technical_explanation, 'This demonstration account is not Gilardi, Alizadeh, or Kubli.', 'This record cites the published comparison. It is not written by Gilardi, Alizadeh, or Kubli.')\nWHERE id = 'jakvxq0d'\n  AND (instr(plain_summary, 'demonstration account') > 0 OR instr(technical_explanation, 'demonstration account') > 0);\n";
 
+// src/db/migration-0013.ts
+var MIGRATION_0013_SQL = `-- Global multi-provider authentication: email/password + Google + X + ORCID + GitHub.
+ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN google_sub TEXT;
+ALTER TABLE users ADD COLUMN x_id TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
+  ON users(LOWER(email))
+  WHERE email IS NOT NULL AND email != '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub
+  ON users(google_sub)
+  WHERE google_sub IS NOT NULL AND google_sub != '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_x_id
+  ON users(x_id)
+  WHERE x_id IS NOT NULL AND x_id != '';
+`;
+
 // node_modules/@resvg/resvg-wasm/index.mjs
 var wasm;
 var heap = new Array(128).fill(void 0);
@@ -9083,7 +9466,8 @@ var MIGRATIONS = [
   { version: "0009", sql: MIGRATION_0009_SQL },
   { version: "0010", sql: MIGRATION_0010_SQL },
   { version: "0011", sql: MIGRATION_0011_SQL },
-  { version: "0012", sql: MIGRATION_0012_SQL }
+  { version: "0012", sql: MIGRATION_0012_SQL },
+  { version: "0013", sql: MIGRATION_0013_SQL }
 ];
 var ready = null;
 function contentTypeFor(pathname) {
@@ -9157,7 +9541,13 @@ function deps(env) {
       orcidBase: env.ORCID_BASE,
       githubClientId: env.GITHUB_CLIENT_ID,
       githubClientSecret: env.GITHUB_CLIENT_SECRET,
-      githubRedirect: env.GITHUB_REDIRECT_URI
+      githubRedirect: env.GITHUB_REDIRECT_URI,
+      googleClientId: env.GOOGLE_CLIENT_ID,
+      googleClientSecret: env.GOOGLE_CLIENT_SECRET,
+      googleRedirect: env.GOOGLE_REDIRECT_URI,
+      xClientId: env.X_CLIENT_ID,
+      xClientSecret: env.X_CLIENT_SECRET,
+      xRedirect: env.X_REDIRECT_URI
     },
     openalex: createOpenAlex({ mailto, apiKey: env.OPENALEX_API_KEY }),
     crossref: createCrossref({ mailto }),
