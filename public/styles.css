@@ -1695,3 +1695,102 @@ summary { cursor: pointer; font-weight: 600; }
   box-shadow: 0 0 0 3px var(--accent, #FFB020), 0 12px 32px rgba(255, 176, 32, 0.25);
   transition: box-shadow 0.25s ease;
 }
+
+/* === Full-Site Mobile Polish (phones <= 640px) === */
+html, body { overflow-x: clip; }
+.topbar .wordmark,
+.topbar .util-btn,
+.topbar .button { white-space: nowrap; flex-shrink: 0; }
+
+@media (max-width: 640px) {
+  .topbar-inner { padding: 10px 12px; gap: 8px; }
+  .wordmark { font-size: 18px; }
+  .topbar-right { gap: 6px; }
+  .topbar .util-btn,
+  .topbar .button.sm {
+    padding: 7px 10px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .hero-title { font-size: clamp(1.85rem, 8vw, 2.35rem); line-height: 1.12; }
+  .hero-deck { font-size: 15.5px; line-height: 1.5; }
+  .pulse-badge {
+    font-size: 12px;
+    padding: 6px 12px;
+    line-height: 1.35;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .join-card { padding: 18px 16px; }
+  .code-line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .code-line code {
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .code-line button {
+    width: 100%;
+    justify-content: center;
+    padding: 9px 14px;
+  }
+  .start-grid,
+  .history-grid,
+  .cert-pair,
+  .stepper,
+  .split {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .start-panel,
+  .history-card,
+  .cert-card,
+  .cert-challenge,
+  .share-box,
+  .dossier-head {
+    padding: 16px;
+  }
+  .start-panel-head { flex-wrap: wrap; gap: 8px; }
+  .start-row { gap: 10px; }
+  .start-row-title,
+  .cert-title,
+  .card-title { overflow-wrap: anywhere; }
+  .cert-title { font-size: 1.4rem; line-height: 1.24; }
+  .cert-badges { gap: 6px; }
+  .cta-band {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .cta-band-actions,
+  .share-box .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cert-code { font-size: 12px; padding: 12px; overflow-x: auto; }
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px 14px 86px;
+  }
+  .footer-links { flex-wrap: wrap; gap: 10px 14px; }
+}
+
+@media (max-width: 480px) {
+  .topbar [data-theme-toggle] { display: none; }
+  .topbar-inner { padding: 9px 10px; gap: 6px; }
+  .wordmark { font-size: 17px; }
+  .topbar-right { gap: 5px; }
+  .topbar .util-btn,
+  .topbar .button.sm {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+}
