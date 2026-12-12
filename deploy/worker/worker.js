@@ -6843,8 +6843,9 @@ function createApp(deps2) {
     const rawCode = (c.req.query("code") ?? "").toUpperCase();
     const shown = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawCode) ? rawCode : "";
     const csrf = shortId(16);
-    const body = `<p class="measure">${t(locale, "device_help")}</p>${shown ? `<p>${locale === "es" ? "Tu agente mostr\xF3" : "Your agent showed"} <strong>${escapeHtml(shown)}</strong>. ${locale === "es" ? "Escr\xEDbelo si coincide." : "Type it if it matches."}</p>` : ""}${errorBanner(locale, c.req.query("error") ?? null)}
-      <form method="post" action="/device/approve"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><label>${t(locale, "device_code")}<input name="user_code" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
+    const loginNotice = !user ? `<div class="banner"><p><strong>${locale === "es" ? "Primero inicia sesi\xF3n en 1 clic con GitHub para aprobar a tu agente." : "First sign in with GitHub in 1 click to approve your agent."}</strong></p><p><a class="button" href="/auth/github">${t(locale, "login_github")}</a></p></div>` : "";
+    const body = `${loginNotice}<p class="measure">${t(locale, "device_help")}</p>${shown ? `<p>${locale === "es" ? "C\xF3digo del agente:" : "Agent code:"} <strong>${escapeHtml(shown)}</strong></p>` : ""}${errorBanner(locale, c.req.query("error") ?? null)}
+      <form method="post" action="/device/approve"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><label>${t(locale, "device_code")}<input name="user_code" value="${escapeHtml(shown)}" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
     const response = await page(c, user, locale, { title: t(locale, "device_title"), description: t(locale, "device_help"), body: simplePage(t(locale, "device_title"), body) });
     response.headers.append("set-cookie", `nl_csrf=${csrf}; Path=/; HttpOnly; SameSite=Lax`);
     return response;
@@ -6986,9 +6987,19 @@ function createApp(deps2) {
     const started = await startDevice(db, { agent: body.agent || "agent", model: body.model || "unknown", now: now() });
     return c.json({ ...started, verification_uri: `${origin(c)}/device?code=${started.user_code}` });
   });
+  async function readDeviceCode(c) {
+    const ct = (c.req.header("content-type") ?? "").toLowerCase();
+    if (ct.includes("application/x-www-form-urlencoded") || ct.includes("multipart/form-data")) {
+      const form = await c.req.parseBody().catch(() => ({}));
+      return String(form.device_code ?? "");
+    }
+    const body = await c.req.json().catch(() => ({ device_code: "" }));
+    return String(body.device_code ?? "");
+  }
+  __name(readDeviceCode, "readDeviceCode");
   app.post("/api/v1/device/token", async (c) => {
-    const body = await c.req.json();
-    const polled = await pollDevice(db, body.device_code ?? "", now());
+    const deviceCode = await readDeviceCode(c);
+    const polled = await pollDevice(db, deviceCode, now());
     if (polled.status === "pending") return c.json({ ...polled, scope: "hub:submit" }, 202);
     return c.json({ ...polled, scope: "hub:submit" }, polled.status === "approved" ? 200 : 410);
   });
@@ -7009,8 +7020,8 @@ function createApp(deps2) {
     });
   });
   app.post("/api/v1/auth/token", async (c) => {
-    const body = await c.req.json();
-    const polled = await pollDevice(db, body.device_code ?? "", now());
+    const deviceCode = await readDeviceCode(c);
+    const polled = await pollDevice(db, deviceCode, now());
     if (polled.status === "pending") return c.json({ error: "authorization_pending" }, 400);
     if (polled.status !== "approved") return c.json({ error: "expired_token" }, 400);
     return c.json({ access_token: polled.access_token, token_type: "Bearer", expires_in: polled.expires_in, scope: "hub:submit" }, 200);
