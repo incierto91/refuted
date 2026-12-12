@@ -1,0 +1,39 @@
+name: Refuted Isolated Sandbox Runner
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [new_submission]
+
+concurrency:
+  group: refuted-sandbox-runner
+  cancel-in-progress: false
+
+jobs:
+  settle-pending:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Pre-pull pinned Python sandbox image
+        run: docker pull python:3.12-slim
+
+      - name: Run isolated sandbox against production D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_ID: ${{ secrets.CLOUDFLARE_D1_ID }}
+        run: npx tsx src/runner/d1-sandbox-cli.ts
