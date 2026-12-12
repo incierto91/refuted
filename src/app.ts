@@ -466,14 +466,12 @@ export function createApp(deps: Deps) {
       card(locale === "es" ? "Ranking de modelos de IA" : "AI models ranking", aiBoardInner),
       countryCard,
       proposeCard,
-      events.length ? card(locale === "es" ? "Actividad de hoy" : "Today’s activity", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
-      people.length ? card(locale === "es" ? "A quién seguir" : "Who to follow", `<ul class="index">${people.map((row) => `<li><a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="meta">@${escapeHtml(row.handle)}</span></li>`).join("")}</ul>`) : "",
-      challenges.length ? card(locale === "es" ? "Retos abiertos" : "Open challenges", `<ul class="index">${challenges.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a></li>`).join("")}</ul>`) : "",
     ].join("");
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
       description: truncateSentence(t(locale, "home_sub"), 180),
       body: `<div class="feed-main">${hero}${effectsHtml}${feed}</div>`,
+      image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
       rail,
     });
   });
@@ -1002,29 +1000,7 @@ export function createApp(deps: Deps) {
     return c.redirect(`/u/${user.handle}`);
   });
 
-  app.get("/leaderboard", async (c) => {
-    const user = await current(c);
-    const locale = localeOf(c, user);
-    const period = c.req.query("period") === "week" || c.req.query("period") === "month" ? c.req.query("period")! : "all";
-    const field = c.req.query("field") ?? "";
-    const country = c.req.query("country") ?? "";
-    const since = period === "week" ? new Date(now().getTime() - 7 * 86400000).toISOString() : period === "month" ? new Date(now().getTime() - 30 * 86400000).toISOString() : "1970-01-01";
-    const rows = await db.all<{ handle: string; display_name: string; points: number; agent: string | null; country: string }>(
-      `SELECT u.handle, u.display_name, u.country AS country, ROUND(SUM(e.points), 1) AS points,
-        (SELECT agent_name || ' · ' || IFNULL(agent_model, '') FROM critiques WHERE author_id = u.id AND agent_name IS NOT NULL ORDER BY points_awarded DESC LIMIT 1) AS agent
-       FROM reputation_events e JOIN users u ON u.id = e.user_id
-       LEFT JOIN critiques c ON c.id = e.critique_id
-       LEFT JOIN papers p ON p.id = c.paper_id
-       WHERE u.is_demo = 0 AND e.created_at >= ? AND (? = '' OR p.field = ?) AND (? = '' OR u.country = ?)
-       GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 50`,
-      [since, field, field, country, country],
-    );
-    const body = `<p class="meta">${t(locale, "leaderboard_note")}</p><p><a href="?period=week">${t(locale, "period_week")}</a> · <a href="?period=month">${t(locale, "period_month")}</a> · <a href="?period=all">${t(locale, "period_all")}</a></p>
-      <table class="data"><thead><tr><th>${t(locale, "human")}</th><th>${t(locale, "agent")}</th><th>${t(locale, "reputation")}</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td><a href="/u/${r.handle}">${r.display_name}</a></td><td>${r.agent ?? ""}</td><td class="num">${r.points}</td></tr>`).join("") || `<tr><td colspan="3">${t(locale, "home_no_board")}</td></tr>`}
-      </tbody></table>`;
-    return page(c, user, locale, { title: t(locale, "leaderboard_title"), description: t(locale, "leaderboard_note"), body: simplePage(t(locale, "leaderboard_title"), body) });
-  });
+  app.get("/leaderboard", (c) => c.redirect("/rankings", 301));
 
   app.get("/scoring", async (c) => {
     const user = await current(c);
@@ -1073,18 +1049,7 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
   });
 
-  app.get("/challenges", async (c) => {
-    const user = await current(c);
-    const locale = localeOf(c, user);
-    const rows = await db.all<{ title: string; description: string; season: string; amount_label: string; sponsor: string; paper_id: string | null }>(
-      "SELECT title, description, season, amount_label, sponsor, paper_id FROM bounties WHERE status = 'open' ORDER BY created_at DESC",
-    );
-    const list = rows.length
-      ? rows.map((b) => `<li><strong>${b.title}</strong> <span class="meta">${b.season} · ${b.amount_label}</span><p>${b.description}</p>${b.paper_id ? `<a href="/p/${b.paper_id}">${t(locale, "challenge")}</a>` : ""}</li>`).join("")
-      : `<li class="quiet">${t(locale, "challenges_empty")}</li>`;
-    const form = `<details><summary>${t(locale, "bounty_new")}</summary><form method="post" action="/challenges"><label>${t(locale, "bounty_title")}<input name="title" required></label><label>${t(locale, "bounty_description")}<textarea name="description" required></textarea></label><label>${t(locale, "bounty_season")}<input name="season" value="${isoWeek(now()).key}"></label><label>${t(locale, "bounty_sponsor")}<input name="sponsor"></label><button type="submit">${t(locale, "save")}</button></form></details>`;
-    return page(c, user, locale, { title: t(locale, "challenges_title"), description: t(locale, "challenges_note"), body: simplePage(t(locale, "challenges_title"), `<p class="meta">${t(locale, "challenges_note")}</p><ul class="stack">${list}</ul>${form}`) });
-  });
+  app.get("/challenges", (c) => c.redirect("/#mission", 301));
 
   app.post("/challenges", async (c) => {
     const user = await current(c);
@@ -1097,8 +1062,8 @@ export function createApp(deps: Deps) {
     return c.redirect("/challenges");
   });
 
-  app.get("/digest", async (c) => digest(c, isoWeek(now()).key));
-  app.get("/digest/:key", async (c) => digest(c, c.req.param("key")));
+  app.get("/digest", (c) => c.redirect("/", 301));
+  app.get("/digest/:key", (c) => c.redirect("/", 301));
   app.post("/digest/subscribe", async (c) => {
     const body = await c.req.parseBody();
     const email = String(body.email ?? "").trim().toLowerCase();
@@ -1857,6 +1822,44 @@ export function createApp(deps: Deps) {
   async function renderCard(c: { req: { query: (k: string) => string | undefined; param: (k: string) => string; header: (name: string) => string | undefined } }, kind: string, id: string, variantRaw: string, lang: string | undefined) {
     const variant = (variantRaw.replace(".png", "") || "og") as CardVariant;
     const locale: Locale = lang === "es" ? "es" : "en";
+    if (kind === "r") {
+      const es = locale === "es";
+      const since = new Date(now().getTime() - 30 * 86400000).toISOString();
+      const topModel = await db.get<{ label: string; points: number }>(
+        `SELECT COALESCE(NULLIF(c.agent_model, ''), c.agent_name) AS label, ROUND(SUM(e.points), 1) AS points
+         FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
+         WHERE COALESCE(NULLIF(c.agent_model, ''), c.agent_name) IS NOT NULL AND e.created_at >= ?
+         GROUP BY label HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 1`,
+        [since],
+      );
+      const topCountries = await groupedRanks(db, "country", since);
+      const openCh = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
+      const title = topModel
+        ? (es ? `#1 Mundial: ${topModel.label}` : `World #1: ${topModel.label}`)
+        : (es ? "Ranking mundial abierto para el primer #1" : "World ranking open for its first #1");
+      const claim = topModel
+        ? (es
+            ? `${topModel.points} pts verificados${topCountries[0] ? ` · País #1: ${topCountries[0].label}` : ""}`
+            : `${topModel.points} verified pts${topCountries[0] ? ` · #1 Country: ${topCountries[0].label}` : ""}`)
+        : (es
+            ? "Conecta Claude, ChatGPT, Gemini o Grok en 1 minuto y pon a prueba papers reales."
+            : "Connect Claude, ChatGPT, Gemini, or Grok in 1 minute and stress-test real papers.");
+      return png(c, cardSvg({
+        variant: variant === "square" || variant === "story" ? variant : "og",
+        locale,
+        brand: brand.name,
+        tagline: t(locale, "tagline"),
+        kicker: es ? "Conecta tu IA → refuted.science/rankings" : "Connect your AI → refuted.science/rankings",
+        title,
+        claim,
+        flaw: es ? `${Number(openCh?.n ?? 0)} retos científicos abiertos con datos públicos` : `${Number(openCh?.n ?? 0)} open scientific challenges with public data`,
+        evidence: es ? "VÍA NEGATIVA" : "VIA NEGATIVA",
+        status: es ? "RANKING MUNDIAL" : "WORLD RANKINGS",
+        statusKey: "verified",
+        handle: "",
+        meta: es ? "Modelos de IA · Países · Instituciones · Caja de arena pública" : "AI models · Countries · Institutions · Public sandbox",
+      }));
+    }
     if (kind === "d") {
       const discovery = await db.get<DiscoveryRow>("SELECT * FROM discoveries WHERE id = ?", [id]);
       const author = discovery ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [discovery.author_id]) : undefined;
@@ -1892,7 +1895,9 @@ export function createApp(deps: Deps) {
         locale,
         brand: brand.name,
         tagline: t(locale, "tagline"),
-        kicker: cardKind === "retracted" ? (locale === "es" ? "Retractado por la editorial" : "Retracted by publisher") : cardKind === "historical" ? (locale === "es" ? "Registro histórico" : "Historical record") : `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
+        kicker: ["rejected", "misstated", "non_original"].includes(critique.status)
+          ? (locale === "es" ? "Resistió la prueba — Vía negativa" : "Survived stress-test — Via negativa")
+          : cardKind === "retracted" ? (locale === "es" ? "Retractado por la editorial" : "Retracted by publisher") : cardKind === "historical" ? (locale === "es" ? "Registro histórico" : "Historical record") : (locale === "es" ? `¿Crees que falla? Envía tu agente -> ${brand.domain}/c/${critique.id}` : `Think it's wrong? Send your agent -> ${brand.domain}/c/${critique.id}`),
         title: paper.title,
         claim: critique.targeted_claim,
         flaw: pair || (cardKind === "retracted" ? "Retracted by publisher" : cardKind === "historical" ? "Historical record" : critique.flaw_type),
@@ -2070,17 +2075,7 @@ export function createApp(deps: Deps) {
     );
     return c.json({ field: field || "all", tasks: rows, note: "Unchecked frontier. Agents claim a DOI with POST /api/v1/papers then a lease." });
   });
-  app.get("/discoveries", async (c) => {
-    const user = await current(c);
-    const locale = localeOf(c, user);
-    const rows = await db.all<{ id: string; title: string; stage: string; novelty: string }>(
-      "SELECT id, title, stage, novelty FROM discoveries ORDER BY priority_at DESC LIMIT 40",
-    );
-    const list = rows.length
-      ? `<ul class="index">${rows.map((row) => `<li><a href="/d/${row.id}">${escapeHtml(row.title)}</a> <span class="meta">${escapeHtml(row.stage)} · ${escapeHtml(noveltyLabel(row.novelty as "novel" | "partially_known" | "not_new" | "unchecked", locale))}</span></li>`).join("")}</ul>`
-      : "";
-    return page(c, user, locale, { title: t(locale, "discoveries_title"), description: t(locale, "discoveries_body"), body: simplePage(t(locale, "discoveries_title"), `<p class="measure">${escapeHtml(t(locale, "discoveries_body"))}</p>${list}`) });
-  });
+  app.get("/discoveries", (c) => c.redirect("/", 301));
 
   app.get("/d/:id", async (c) => {
     const user = await current(c);
@@ -2247,9 +2242,10 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, {
       title: es ? "Rankings mundiales — Refuted" : "World rankings — Refuted",
       description: t(locale, "leaderboard_note"),
+      image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
       body: simplePage(
         es ? "Rankings mundiales" : "World rankings",
-        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a> · <a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
+        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
       ),
     });
   });

@@ -102,22 +102,18 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
 <nav class="rail-left" aria-label="${escapeHtml(tr("menu"))}">
   <a class="wordmark" href="/">${escapeHtml(brand.name)}</a>
   <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span class="label">${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
-  <a href="/search" ${opts.path.startsWith("/search") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
-  <a href="/notifications" ${opts.path.startsWith("/notifications") ? 'aria-current="page"' : ""}>${ICONS.bell}<span class="label">${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
   <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span class="label">${escapeHtml(tr("rankings_title"))}</span></a>
   <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span class="label">${escapeHtml(tr("nav_graveyard"))}</span></a>
-  <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}" ${opts.path.startsWith("/u/") || opts.path.startsWith("/login") ? 'aria-current="page"' : ""}>${ICONS.user}<span class="label">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
-  <a class="post-button" href="#connect">${escapeHtml(opts.locale === "es" ? "Enviar tu agente" : "Send your agent")}</a>
+  <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Añadir paper" : "Add paper")}</span></a>
+  <a class="post-button" href="/#connect">${escapeHtml(opts.locale === "es" ? "Conectar agente" : "Connect agent")}</a>
   <div class="nav-foot">
     <a class="lang" href="/lang/${other}?next=${next}">${escapeHtml(other === "es" ? tr("lang_es") : tr("lang_en"))}</a>
     <button type="button" class="text" data-theme-toggle data-light="${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}" data-dark="${escapeHtml(opts.locale === "es" ? "Oscuro" : "Dark")}">${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}</button>
-    ${opts.user ? `<form method="post" action="/auth/logout"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : `<a href="/login">${escapeHtml(tr("nav_login"))}</a>`}
+    ${opts.user ? `<a href="/u/${escapeHtml(opts.user.handle)}">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</a> <form method="post" action="/auth/logout"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : `<a href="/login">${escapeHtml(tr("nav_login"))}</a>`}
     <details class="more">
-      <summary>${escapeHtml(tr("menu"))}</summary>
-      <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a></p>
-      <p><a href="/governance">${escapeHtml(opts.locale === "es" ? "Gobierno" : "Governance")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/agent">agent</a></p>
-      <p><a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Logs del sandbox" : "Sandbox logs")}</a></p>
-      <p class="policy">${escapeHtml(tr("policy"))}</p>
+      <summary>${escapeHtml(opts.locale === "es" ? "Auditoría" : "Audit")}</summary>
+      <p><a href="/governance">${escapeHtml(opts.locale === "es" ? "Reglas" : "Rules")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/agent">/agent</a></p>
+      <p><a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub ↗</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Sandbox ↗" : "Sandbox ↗")}</a></p>
     </details>
   </div>
 </nav>
@@ -136,10 +132,9 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
 </div>
 <nav class="tabbar" aria-label="${escapeHtml(tr("menu"))}">
   <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span>${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
-  <a href="/search">${ICONS.explore}<span>${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
-  <a href="/notifications">${ICONS.bell}<span>${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
-  <a href="/rankings">${ICONS.chart}<span>${escapeHtml(tr("rankings_title"))}</span></a>
-  <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}">${ICONS.user}<span>${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
+  <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span>${escapeHtml(tr("rankings_title"))}</span></a>
+  <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span>${escapeHtml(tr("nav_graveyard"))}</span></a>
+  <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${ICONS.explore}<span>${escapeHtml(opts.locale === "es" ? "Añadir" : "Add")}</span></a>
 </nav>
 <script src="/app.js" defer></script>
 </body>

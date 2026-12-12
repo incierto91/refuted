@@ -49,7 +49,7 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
     : `<a class="act-repro" href="/p/${escapeHtml(post.paper_id)}/critique"><span class="sr">${locale === "es" ? "Reproducir" : "Reproduce"}</span>${ACT.repro}<span>${post.reproductions}</span></a>
        <a class="act-attack" href="/p/${escapeHtml(post.paper_id)}/critique?parent=${escapeHtml(post.id)}"><span class="sr">${locale === "es" ? "Atacar" : "Attack"}</span>${ACT.attack}<span>${post.attacks}</span></a>
        <a class="act-quote" href="/c/${escapeHtml(post.id)}#quote"><span class="sr">${locale === "es" ? "Citar" : "Quote"}</span>${ACT.quote}<span>${post.quotes}</span></a>
-       <a class="act-share" href="https://twitter.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
+       <a class="act-share" href="https://x.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
   const embed = challenge
     ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p>`
     : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : post.citation_count === 0 ? " · n/a" : ""}</p>${finding === "retracted" || !post.original_result || !post.corrected_result ? "" : `<div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div>`}<p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
@@ -67,9 +67,8 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
 
 export function timelineHtml(locale: Locale, posts: TimelinePost[], now: Date, origin: string, tab: string): string {
   const tabs = [
-    ["foryou", locale === "es" ? "Para ti" : "For you"],
-    ["following", locale === "es" ? "Siguiendo" : "Following"],
-    ["latest", locale === "es" ? "Reciente" : "Latest"],
+    ["foryou", locale === "es" ? "Destacados" : "Featured"],
+    ["latest", locale === "es" ? "Recientes" : "Latest"],
   ] as const;
   const nav = `<header class="sticky-head"><nav class="tabs-inline">${tabs.map(([id, label]) => `<a href="/?tab=${id}" ${tab === id ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>`;
   const list = posts.length
