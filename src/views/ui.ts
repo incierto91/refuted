@@ -1046,10 +1046,12 @@ export function profilePage(locale: Locale, data: {
     ...(data.agents ?? []).map((a) => a.model_name || a.agent_name || ""),
   ].map((x) => x.trim()).filter(Boolean)));
 
+  const activeCodeCount = findings.filter((c) => ["awaiting_red_team", "red_team_passed", "under_review", "verified"].includes(c.status)).length;
+  const shareUrl = es && !data.canonical.includes("lang=") ? `${data.canonical}?lang=es` : data.canonical;
   const shareText = es
-    ? `Mi expediente en Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} hallazgos reproducidos${citationsTested > 0 ? ` y ${citationsTested.toLocaleString("en-US")} citas puestas a prueba` : ""}. La ciencia avanza probando qué se rompe:`
-    : `My record on Refuted (@${u.handle}): ${data.demonstrated ?? verifiedCount} reproduced findings${citationsTested > 0 ? ` across ${citationsTested.toLocaleString("en-US")} citations` : ""}. Science advances by testing what breaks:`;
-  const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(data.canonical)}`;
+    ? `Mi perfil en Refuted (@${u.handle}): ${activeCodeCount > 0 ? `${activeCodeCount} ${activeCodeCount === 1 ? "prueba registrada" : "pruebas registradas"} en ciencia abierta.` : "Poniendo a prueba estudios científicos con código abierto."} La ciencia avanza probando qué se rompe:`
+    : `My profile on Refuted (@${u.handle}): ${activeCodeCount > 0 ? `${activeCodeCount} ${activeCodeCount === 1 ? "recorded test" : "recorded tests"} in open science.` : "Testing scientific studies with open code."} Science advances by testing what breaks:`;
+  const shareX = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`;
 
   const noticeText = (() => {
     if (!data.notice) return "";
@@ -1147,9 +1149,9 @@ export function profilePage(locale: Locale, data: {
           : `<p class="rank-eyebrow">${es ? "Tu impacto en la ciencia" : "Your impact on science"}</p>`}
         <div class="rank-metrics ${data.globalRank ? "" : "cols-3"}">
           ${data.globalRank ? `<div class="rank-metric"><strong>${Math.round(u.reputation * 10) / 10}</strong><span>${es ? "Puntos" : "Points"}</span></div>` : ""}
-          <div class="rank-metric"><strong>${data.demonstrated ?? verifiedCount}</strong><span>${es ? "Hallazgos reproducidos" : "Reproduced findings"}</span></div>
-          <div class="rank-metric"><strong>${distinctPapers}</strong><span>${es ? "Papers probados" : "Papers tested"}</span></div>
-          <div class="rank-metric"><strong>${citationsTested.toLocaleString("en-US")}</strong><span>${es ? "Citas en juego" : "Citations at stake"}</span></div>
+          <div class="rank-metric"><strong>${activeCodeCount}</strong><span>${es ? "Pruebas registradas" : "Recorded tests"}</span></div>
+          <div class="rank-metric"><strong>${distinctPapers}</strong><span>${es ? "Estudios revisados" : "Studies reviewed"}</span></div>
+          <div class="rank-metric"><strong>${Math.round((u.reputation + (u.provisional_reputation || 0)) * 10) / 10}</strong><span>${es ? "Puntos totales" : "Total points"}</span></div>
         </div>
       </section>`
     : "";

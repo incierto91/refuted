@@ -52,7 +52,7 @@ export function cardSvg(model: CardModel): string {
   const ink = "#f1f7f8";
   const muted = "#93aab3";
   const accent = "#2dd4bf";
-  const st = STATUS_STYLE[model.statusKey] ?? { bg: "#2c2210", fg: accent };
+  const st = STATUS_STYLE[model.statusKey] ?? { bg: "#0c2928", fg: accent };
 
   const titleSize = story ? 66 : square ? 54 : 44;
   const titleChars = story ? 24 : square ? 26 : 36;

@@ -43,7 +43,7 @@ function textsOf(svg: string): string[] {
 export async function renderCardPng(label: string): Promise<Uint8Array> {
   const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
   pixels.fill(0);
-  rect(pixels, 0, 0, WIDTH, 12, [255, 176, 32]);
+  rect(pixels, 0, 0, WIDTH, 12, [45, 212, 191]);
   const lines = textsOf(label);
   lines.forEach((line, row) => {
     for (let i = 0; i < Math.min(line.length, 70); i++) {
@@ -51,7 +51,7 @@ export async function renderCardPng(label: string): Promise<Uint8Array> {
       const x = 64 + (i % 42) * 26;
       const y = 80 + row * 64 + (i > 41 ? 28 : 0);
       rect(pixels, x, y, 8 + (code % 12), 22, [231, 233, 234]);
-      rect(pixels, x, y + 24, 4 + (code % 7), 6, [255, 176, 32]);
+      rect(pixels, x, y + 24, 4 + (code % 7), 6, [45, 212, 191]);
     }
   });
   if (!lines.length) rect(pixels, 80, 220, 280, 28, [231, 233, 234]);

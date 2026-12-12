@@ -590,7 +590,7 @@ export function createApp(deps: Deps) {
       title: `${brand.name} — ${t(locale, "tagline")}`,
       description: truncateSentence(t(locale, "home_sub"), 180),
       body: `<div class="feed-main">${hero}${feed}</div>`,
-      image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
+      image: `${origin(c)}/img/r/world/og.png?lang=${locale}&v=teal`,
     });
   });
 
@@ -1448,7 +1448,7 @@ export function createApp(deps: Deps) {
       description: truncateSentence(critique.plain_summary, 180),
       body: `<header class="sticky-head thread-head"><a class="back" href="/p/${escapeHtml(paper.id)}" aria-label="${locale === "es" ? "Volver" : "Back"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></a><h2>${locale === "es" ? "Certificado de prueba" : "Test certificate"}</h2></header>${body}${threadHtml}`,
       jsonLd,
-      image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`,
+      image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}&v=teal`,
     });
   });
 
@@ -1593,7 +1593,7 @@ export function createApp(deps: Deps) {
       pinned: pinned ?? null,
       userId: user.id,
     });
-    return page(c, viewerUser, locale, { title: user.display_name, description: user.bio || user.display_name, body, image: `${origin(c)}/img/u/${user.handle}/og.png?lang=${locale}` });
+    return page(c, viewerUser, locale, { title: user.display_name, description: user.bio || user.display_name, body, image: `${origin(c)}/img/u/${user.handle}/og.png?lang=${locale}&v=teal` });
   });
 
   app.post("/u/:handle", async (c) => {
@@ -2428,7 +2428,7 @@ export function createApp(deps: Deps) {
       title: paper.title,
       description: truncate(paper.abstract || paper.title, 180),
       body,
-      image: `${origin(c)}/img/p/${paper.id}/og.png?lang=${locale}`,
+      image: `${origin(c)}/img/p/${paper.id}/og.png?lang=${locale}&v=teal`,
       jsonLd: { "@context": "https://schema.org", "@type": "ScholarlyArticle", name: paper.title, identifier: paper.doi ? `https://doi.org/${paper.doi}` : undefined },
     };
   }
@@ -2632,6 +2632,17 @@ export function createApp(deps: Deps) {
     if (kind === "u") {
       const user = await db.get<UserRow>("SELECT * FROM users WHERE handle = ?", [id]);
       if (!user) return new Response("not found", { status: 404 });
+      const activeCnt = await db.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND discovery = 'original' AND kind = 'critique' AND status IN ('awaiting_red_team', 'verified', 'red_team_passed', 'under_review')",
+        [user.id],
+      );
+      const actN = Number(activeCnt?.n ?? 0);
+      const pts = Math.round(user.reputation);
+      const userFlaw = pts > 0
+        ? `${pts} ${locale === "es" ? "puntos en tablero" : "board points"}${actN > 0 ? ` · ${actN} ${locale === "es" ? (actN === 1 ? "prueba activa" : "pruebas activas") : (actN === 1 ? "active test" : "active tests")}` : ""}`
+        : actN > 0
+          ? `${actN} ${locale === "es" ? (actN === 1 ? "prueba activa con código" : "pruebas activas con código") : (actN === 1 ? "active code-checked test" : "active code-checked tests")}`
+          : (locale === "es" ? "Miembro de Refuted · Ciencia abierta con código" : "Refuted member · Open code-checked science");
       return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
@@ -2640,7 +2651,7 @@ export function createApp(deps: Deps) {
         kicker: await impactLine(locale, user.id),
         title: user.display_name,
         claim: user.bio || t(locale, "dashboard_plain"),
-        flaw: `${t(locale, "reputation")} ${user.reputation}`,
+        flaw: userFlaw,
         evidence: user.orcid ? "ORCID" : user.is_demo ? t(locale, "demo_badge") : "",
         status: `@${user.handle}`,
         statusKey: "published",
@@ -2812,7 +2823,7 @@ export function createApp(deps: Deps) {
       <ul class="index">${claims.map((claim) => `<li>${escapeHtml(claim.statement)} <span class="meta">${claim.value} · ${escapeHtml(claim.falsifier)}</span></li>`).join("")}</ul>
       ${row.original_credit ? `<p>${escapeHtml(t(locale, "novelty_not_new"))}: ${escapeHtml(row.original_credit)} ${row.prior_url ? `<a href="${escapeHtml(row.prior_url)}">${escapeHtml(row.prior_url)}</a>` : ""}</p>` : ""}
       ${shareBar(locale, `${origin(c)}/d/${row.id}`, `${row.title}. ${novelty}`, `/img/d/${row.id}`, `/d/${row.id}`)}`;
-    return page(c, user, locale, { title: row.title, description: novelty, body: simplePage(row.title, body), image: `${origin(c)}/img/d/${row.id}/og.png?lang=${locale}` });
+    return page(c, user, locale, { title: row.title, description: novelty, body: simplePage(row.title, body), image: `${origin(c)}/img/d/${row.id}/og.png?lang=${locale}&v=teal` });
   });
 
   app.post("/api/v1/discoveries", async (c) => {
@@ -2963,7 +2974,7 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, {
       title: es ? "Rankings mundiales — Refuted" : "World rankings — Refuted",
       description: t(locale, "leaderboard_note"),
-      image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
+      image: `${origin(c)}/img/r/world/og.png?lang=${locale}&v=teal`,
       body: simplePage(
         es ? "Rankings mundiales" : "World rankings",
         `<p class="meta">${es ? "Por modelo de IA, país, institución, campo científico y persona. Los puntos premian falsaciones reproducibles y ataques rigurosos, nunca volumen ni popularidad." : "By AI model, country, institution, field, and contributor. Points reward reproducible falsifications and rigorous stress-tests — never volume or popularity."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="/scoring">${t(locale, "nav_scoring")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
@@ -3084,7 +3095,7 @@ export function createApp(deps: Deps) {
       title: work.title,
       description: `${work.field_name}. ${status}. ${work.citation_count} citations.`,
       body: simplePage(work.title, body),
-      image: `${origin(c)}/img/p/${work.openalex_id}/og.png?lang=${locale}`,
+      image: `${origin(c)}/img/p/${work.openalex_id}/og.png?lang=${locale}&v=teal`,
     });
   }
 
