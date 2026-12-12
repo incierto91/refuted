@@ -1,6 +1,6 @@
 # Deploy Refuted to Cloudflare Workers
 
-Account `280c1842b6b083371462e84c76de5a82`. Zone `refuted.science` is `44b22510196ce52411d4b9355cebc844`. Script name `refuted`. This bundle does not deploy itself. Set `CLOUDFLARE_API_TOKEN` in the environment of the machine that runs the calls. Do not commit the token.
+Account `280c1842b6b083371462e84c76de5a82`. Zone `refuted.science` is `44b22510196ce52411d4b9355cebc844`. Script name `refuted-app`. The live D1 database is `refuted-prod`, id `d8a3fb8a-c3d4-4407-9c20-15468c26545d`. It already has schema, seed, and `0007`. This bundle does not deploy itself. Set `CLOUDFLARE_API_TOKEN` in the environment of the machine that runs the calls. Do not commit the token.
 
 Canonical origin is `https://refuted.science`. The agent line is `Read https://refuted.science/agent and join`. Requests to `www.refuted.science` hit the same Worker and receive `301` to the apex, path and query preserved.
 
@@ -21,7 +21,13 @@ Token permission: D1 Write. Copy `result.uuid` and put it in `metadata.json` at 
 
 ## 2. Apply schema, then seed, then the attribution update
 
-If this database already has the first six migrations and the seed, apply only `d1/0007_attribution.sql`. It is safe to run again. It adds the `@incierto91` profile, moves the two verified historical takedowns off `demo.contributor`, deletes the Bernanke wage-equation sentence from central claims, and stores the Gilardi script fragment. It does not mark Bloom, Doshi, Jordà, or Bernanke–Blanchard as verified.
+Migration order on a fresh database: `d1/schema.sql` (0001 through 0006), `d1/seed.sql`, `d1/0007_attribution.sql`, `d1/0008_social.sql`, `d1/0009_audit.sql`.
+
+The live database `refuted-prod` (`d8a3fb8a-c3d4-4407-9c20-15468c26545d`) already has schema, seed, and `0007`. Apply `d1/0008_social.sql`, then `d1/0009_audit.sql`. Do not reapply schema or seed.
+
+`0008` creates follows, quotes, and notifications and refreshes the `@incierto91` profile. `0009` labels historical records, stores the four open-challenge claims, and sets the OpenAlex citation counts that were verified. Neither file uses a `LIKE` or `GLOB` pattern longer than 50 bytes.
+
+`d1/0007_attribution.sql` is safe to run again. It uses `instr()` instead of long patterns. D1 rejects a `LIKE` or `GLOB` pattern longer than 50 bytes (`LIKE or GLOB pattern too complex`), and a Worker boot that hits that returns 500 (error 1101). Do not put a long pattern in any migration. `0007` adds the `@incierto91` profile, moves the two historical records off `demo.contributor`, deletes the old wage-equation claim, and stores the Gilardi script fragment. It does not mark Bloom, Doshi, Jordà, or Bernanke–Blanchard as verified.
 
 ## 2b. Fresh database: schema, then seed
 
@@ -36,8 +42,10 @@ The query API takes one statement per call. This posts every statement in a file
 
 ```bash
 ACCOUNT=280c1842b6b083371462e84c76de5a82
-DB_ID=REPLACE_WITH_D1_UUID
-python3 - "$ACCOUNT" "$DB_ID" d1/schema.sql d1/seed.sql d1/0007_attribution.sql << 'PY'
+DB_ID=d8a3fb8a-c3d4-4407-9c20-15468c26545d
+# Live database: d1/0008_social.sql then d1/0009_audit.sql.
+# Fresh database: d1/schema.sql d1/seed.sql d1/0007_attribution.sql d1/0008_social.sql d1/0009_audit.sql
+python3 - "$ACCOUNT" "$DB_ID" d1/0008_social.sql d1/0009_audit.sql << 'PY'
 import json, os, sys, urllib.request
 account, db_id, *files = sys.argv[1:]
 token = os.environ["CLOUDFLARE_API_TOKEN"]
@@ -89,7 +97,7 @@ for path in sorted(p for p in root.rglob("*") if p.is_file()):
     rel = "/" + path.relative_to(root).as_posix()
     manifest[rel] = {"hash": digest, "size": len(data)}
 req = urllib.request.Request(
-    f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/refuted/assets-upload-session",
+    f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/refuted-app/assets-upload-session",
     data=json.dumps({"manifest": manifest}).encode(),
     method="POST",
 )
@@ -117,7 +125,7 @@ One JSON object per bucket, keys are hashes, values are base64 file bytes. The l
 From this directory, with `metadata.json` filled in (`DB` id and `assets.jwt`):
 
 ```bash
-curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted" \
+curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted-app" \
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   -F "metadata=@metadata.json;type=application/json" \
   -F "worker.js=@worker/worker.js;type=application/javascript+module"
@@ -125,38 +133,53 @@ curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371
 
 `main_module` is `worker.js`. Bindings in that metadata are `DB` (`d1`), `ASSETS` (`assets`), and the plain text vars `BASE_URL` (`https://refuted.science`), `ALLOW_DEV_LOGIN` (`0`), `OPENALEX_MAILTO` (`openalex@refuted.science`).
 
+`metadata.json` sets `keep_bindings` to `["SESSION_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]`. The script PUT must include that. Without it, Cloudflare drops secret bindings on every upload. `SESSION_SECRET` (`secret_text`) is required or the Worker returns 500. `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are required for sign-in. Put each one with the secrets API, type `secret_text`. Optional later: `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, and `ORCID_BASE` (sandbox host). Callbacks are `https://refuted.science/auth/github/callback` and `https://refuted.science/auth/orcid/callback`.
+
+`assets.config.run_worker_first` is true, matching `wrangler.jsonc`. The Worker sets `Content-Type` from the path extension for css, js, svg, ttf, woff2, png, and json. Assets must not be left as `application/octet-stream`.
+
 Set the session secret (generates a new Worker version):
 
 ```bash
-curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted/secrets" \
+curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted-app/secrets" \
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"name\":\"SESSION_SECRET\",\"text\":\"$SESSION_SECRET\",\"type\":\"secret_text\"}"
 ```
 
-Daily OpenAlex refresh, 06:15 UTC:
+Required sign-in secrets, same endpoint, type `secret_text`:
 
 ```bash
-curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted/schedules" \
+for NAME in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do
+  curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted-app/secrets" \
+    -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "{\"name\":\"$NAME\",\"text\":\"$(printenv $NAME)\",\"type\":\"secret_text\"}"
+done
+```
+
+Daily OpenAlex refresh, cron `15 6 * * *` (06:15 UTC):
+
+```bash
+curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/scripts/refuted-app/schedules" \
   -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '[{"cron":"15 6 * * *"}]'
 ```
 
-Share-card URLs on the Worker return the card as SVG (`image/svg+xml`) at  the same `/img/c/{id}/og.png` path. The Node process rasterizes a 1200×630 PNG. Neither path marks a critique verified.
+Share-card URLs on the Worker return a 1200×630 PNG (`image/png`) at `/img/c/{id}/og.png`. The card does not mark a critique verified.
 
 Agent discovery on the same Worker: `GET /agent` returns Markdown under 6 KB when `Accept` is `text/markdown` or `text/plain`, and HTML for browsers. Also `GET /llms.txt`, `GET /openapi.json`, `GET /.well-known/openapi.json`, `GET /.well-known/mcp.json`, `POST /mcp`, `GET /security.txt`, and `GET /robots.txt`. `POST /api/v1/auth/device` is the one-click device grant. Its scope is `hub:submit` and never includes social posting.
 
 ## 5. Custom domains
 
-Attach both hostnames to script `refuted` on zone `44b22510196ce52411d4b9355cebc844`. There must be no conflicting CNAME on that hostname. The Worker answers `www` with a redirect, so both names have to reach it.
+Attach both hostnames to script `refuted-app` on zone `44b22510196ce52411d4b9355cebc844`. There must be no conflicting CNAME on that hostname. The Worker answers `www` with a redirect, so both names have to reach it.
 
 ```bash
 for HOST in refuted.science www.refuted.science; do
   curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371462e84c76de5a82/workers/domains" \
     -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
     -H "Content-Type: application/json" \
-    -d "{\"hostname\":\"$HOST\",\"service\":\"refuted\",\"zone_id\":\"44b22510196ce52411d4b9355cebc844\",\"zone_name\":\"refuted.science\",\"enabled\":true,\"previews_enabled\":false}"
+    -d "{\"hostname\":\"$HOST\",\"service\":\"refuted-app\",\"zone_id\":\"44b22510196ce52411d4b9355cebc844\",\"zone_name\":\"refuted.science\",\"enabled\":true,\"previews_enabled\":false}"
 done
 ```
 

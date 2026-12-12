@@ -1,3 +1,23 @@
+const params = new URLSearchParams(location.search);
+const requested = params.get("theme");
+const stored = requested === "light" || requested === "dark" ? requested : localStorage.getItem("refuted-theme");
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function paint(theme) {
+  if (theme === "light") document.documentElement.dataset.theme = "light";
+  else delete document.documentElement.dataset.theme;
+  if (themeMeta) themeMeta.setAttribute("content", theme === "light" ? "#ffffff" : "#000000");
+  const toggle = document.querySelector("[data-theme-toggle]");
+  if (toggle) toggle.textContent = theme === "light" ? toggle.getAttribute("data-dark") || "Dark" : toggle.getAttribute("data-light") || "Light";
+}
+if (stored === "light" || stored === "dark") paint(stored);
+const themeToggle = document.querySelector("[data-theme-toggle]");
+if (themeToggle) {
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    paint(next);
+    localStorage.setItem("refuted-theme", next);
+  });
+}
 const copy = document.querySelectorAll("[data-copy]");
 for (const node of copy) {
   node.addEventListener("click", async () => {

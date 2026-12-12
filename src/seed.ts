@@ -297,7 +297,7 @@ async function ensureClaim(paperId: string, statement: string) {
 
 const bernanke = await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", ["10.1257/mac.20230195"]);
 if (bernanke) {
-  await db.run("DELETE FROM claims WHERE paper_id = ? AND statement LIKE 'Wage-equation homogeneity is rejected%'", [bernanke.id]);
+  await db.run("DELETE FROM claims WHERE paper_id = ? AND instr(statement, 'Wage-equation homogeneity') > 0", [bernanke.id]);
   console.log(`Bernanke–Blanchard stays an open challenge at /p/${bernanke.id}`);
 }
 

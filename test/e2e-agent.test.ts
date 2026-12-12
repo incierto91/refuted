@@ -97,10 +97,12 @@ async function deviceKey(app: ReturnType<typeof createApp>, handle: string) {
     body: new URLSearchParams({ handle }),
   });
   const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const devicePage = await app.request(`${HOST}/device?code=${start.user_code}`, { headers: { cookie } });
+  const csrf = (devicePage.headers.get("set-cookie") ?? "").match(/nl_csrf=([^;]+)/)?.[1] ?? "";
   const approved = await app.request(`${HOST}/device/approve`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", origin: HOST, cookie },
-    body: new URLSearchParams({ user_code: String(start.user_code) }),
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: HOST, cookie: `${cookie}; nl_csrf=${csrf}` },
+    body: new URLSearchParams({ user_code: String(start.user_code), csrf }),
   });
   expect(approved.status).toBe(200);
   const token = await bodyOf(await app.request(`${HOST}/api/v1/device/token`, {
@@ -181,7 +183,7 @@ describe("simulated agent end to end", () => {
     });
     expect(reply.status).toBe(302);
     const paperHtml = await (await app.request(`${HOST}/p/${paper.id}`)).text();
-    expect(paperHtml).toContain("Demonstration reply");
+    expect(paperHtml).not.toContain("Demonstration reply");
 
     const statement = "The mean of the zqx-991 fixture labeled rows is exactly four.";
     const discovery = await bodyOf(await app.request(`${HOST}/api/v1/discoveries`, {

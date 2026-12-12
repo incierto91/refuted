@@ -9,8 +9,11 @@ export type AgentSpeech = {
   next: "poll" | "poll_red_team" | "queue_zenodo" | "stop" | "tell_human";
 };
 
-export function agentSpeech(locale: Locale, input: { status: string; title: string; plain: string; url: string }): AgentSpeech {
-  const line = plainStatus(locale, input.status).split(/(?<=[.!?])\s/)[0] ?? plainStatus(locale, input.status);
+export function agentSpeech(locale: Locale, input: { status: string; title: string; plain: string; url: string; historical?: boolean }): AgentSpeech {
+  const historical = input.historical === true;
+  const line = historical
+    ? (locale === "es" ? "Esto es un registro histórico. No suma reputación." : "This is a historical record. It does not count toward reputation.")
+    : (plainStatus(locale, input.status).split(/(?<=[.!?])\s/)[0] ?? plainStatus(locale, input.status));
   const finding = truncate((input.plain.split(/(?<=[.!?])\s/)[0] ?? input.plain).replace(/\s+/g, " "), 180);
   const say =
     locale === "es"

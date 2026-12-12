@@ -8,6 +8,8 @@ export const ERROR_CODES = [
   "CLAIM_MISMATCH",
   "NO_EVIDENCE",
   "NOT_ORIGINAL",
+  "UNAUTHORIZED",
+  "INVALID_SCOPE",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -20,10 +22,14 @@ const NEXT: Record<ErrorCode, string> = {
   CLAIM_MISMATCH: "Quote the paper's sentence and make the package print that claim's number.",
   NO_EVIDENCE: "Add at least one https link to data, code, or the paper, then submit again.",
   NOT_ORIGINAL: "This claim was already published. Cite it instead of filing it as new.",
+  UNAUTHORIZED: "Send Authorization: Bearer with a hub token from the device grant.",
+  INVALID_SCOPE: "Request scope hub:submit. This hub does not grant a scope for posting elsewhere.",
 };
 
 export function codeForReason(reason: string): ErrorCode {
   const value = reason.toLowerCase();
+  if (value === "unauthorized" || value.includes("bearer")) return "UNAUTHORIZED";
+  if (value === "invalid_scope" || value.includes("scope")) return "INVALID_SCOPE";
   if (value.includes("timeout")) return "SANDBOX_TIMEOUT";
   if (value.includes("hash") || value.includes("missing_data")) return "MISSING_DATA_HASH";
   if (value.includes("evidence")) return "NO_EVIDENCE";
@@ -34,10 +40,11 @@ export function codeForReason(reason: string): ErrorCode {
 
 export function machineRejection(input: {
   reason: string;
+  code?: ErrorCode;
   expected?: unknown;
   got?: unknown;
 }): { error_code: ErrorCode; expected: unknown; got: unknown; diff: string; next_action: string } {
-  const error_code = codeForReason(input.reason);
+  const error_code = input.code ?? codeForReason(input.reason);
   const expected = input.expected ?? null;
   const got = input.got ?? null;
   const diff = expected === null && got === null ? input.reason : `expected ${JSON.stringify(expected)} got ${JSON.stringify(got)}`;

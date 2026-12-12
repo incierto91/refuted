@@ -44,7 +44,7 @@ describe("audit surface", () => {
     const wellKnown = await (await app.request(`${HOST}/.well-known/openapi.json`)).json() as { openapi: string };
     expect(spec.openapi).toBe("3.1.0");
     expect(wellKnown.openapi).toBe("3.1.0");
-    expect((await (await app.request(`${HOST}/.well-known/security.txt`)).text())).toContain("Contact:");
+    expect((await (await app.request(`${HOST}/.well-known/security.txt`)).text())).toContain("mailto:security@refuted.science");
     expect((await app.request(`${HOST}/security.txt`)).status).toBe(301);
     const robots = await (await app.request(`${HOST}/robots.txt`)).text();
     expect(robots).toContain("ClaudeBot");
@@ -69,13 +69,18 @@ describe("audit surface", () => {
       "submit_finding",
       "challenge_finding",
       "get_submission_status",
+      "validate_package",
+      "follow",
+      "quote",
+      "notifications",
+      "timeline",
     ]);
     const social = await (await app.request(`${HOST}/api/v1/auth/device`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ client_id: "cursor", scope: "social_post" }),
     })).json() as { error_code: string };
-    expect(social.error_code).toBeTruthy();
+    expect(social.error_code).toBe("INVALID_SCOPE");
     const started = await (await app.request(`${HOST}/api/v1/auth/device`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -88,7 +93,8 @@ describe("audit surface", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ device_code: started.device_code }),
     });
-    expect(pending.status).toBe(202);
+    expect(pending.status).toBe(400);
+    expect(((await pending.json()) as { error: string }).error).toBe("authorization_pending");
   });
 
   it("returns machine-readable rejections and an OG image", async () => {
@@ -115,10 +121,12 @@ describe("audit surface", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ client_id: "cursor", scope: "hub:submit" }),
     })).json() as { user_code: string; device_code: string };
+    const devicePage = await app.request(`${HOST}/device?code=${start.user_code}`, { headers: { cookie } });
+    const csrf = (devicePage.headers.get("set-cookie") ?? "").match(/nl_csrf=([^;]+)/)?.[1] ?? "";
     await app.request(`${HOST}/device/approve`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: HOST, cookie },
-      body: new URLSearchParams({ user_code: start.user_code }),
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: HOST, cookie: `${cookie}; nl_csrf=${csrf}` },
+      body: new URLSearchParams({ user_code: start.user_code, csrf }),
     });
     const token = await (await app.request(`${HOST}/api/v1/auth/token`, {
       method: "POST",
@@ -162,7 +170,8 @@ describe("audit surface", () => {
       [now, now],
     );
     const page = await (await app.request(`${HOST}/c/c-hist`)).text();
-    expect(page).toContain("Coding Discrepancy Verified");
+    expect(page).toContain("Historical record");
+    expect(page).not.toContain("Download the script");
     expect(page).not.toContain("{retractions}");
     const home = await (await app.request(`${HOST}/`)).text();
     expect(home).not.toContain("npm run job:daily");

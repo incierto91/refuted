@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "refuted",
+  "name": "refuted-app",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-12",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,8 +10,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "refuted",
-      "database_id": "00000000-0000-0000-0000-000000000001",
+      "database_name": "refuted-prod",
+      "database_id": "d8a3fb8a-c3d4-4407-9c20-15468c26545d",
       "migrations_dir": "migrations"
     }
   ],

@@ -3,6 +3,8 @@ import { getCookie, setCookie } from "hono/cookie";
 import { brand, type Locale } from "./brand";
 import { agentSpeech } from "./agent/speech";
 import { findingClass, findingLabel, officialDatasetUrl } from "./lib/finding";
+import { follow, notify, quotePost, timeline } from "./services/social";
+import { replyLabel, timelineHtml } from "./views/timeline";
 import { machineRejection, sandboxMetrics } from "./lib/rejection";
 import { mcpResponse, mcpTools } from "./mcp/server";
 import { sha256Hex } from "./lib/text";
@@ -58,7 +60,6 @@ import {
   dashboardPage,
   errorBanner,
   heroHome,
-  homePage,
   layout,
   notFoundPage,
   paperForm,
@@ -81,6 +82,10 @@ export type AppEnv = {
   orcidClientId?: string;
   orcidClientSecret?: string;
   orcidRedirect?: string;
+  orcidBase?: string;
+  githubClientId?: string;
+  githubClientSecret?: string;
+  githubRedirect?: string;
   reviewSampleRate?: number;
   zenodoToken?: string;
   zenodoSandbox?: boolean;
@@ -98,12 +103,42 @@ export type Deps = {
   now: () => Date;
 };
 
+const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+function corsPath(pathname: string): boolean {
+  return pathname === "/mcp" || pathname === "/openapi.json" || pathname.startsWith("/.well-known/") || pathname.startsWith("/api/v1/auth/");
+}
+
 export function createApp(deps: Deps) {
   const app = new Hono();
+  const validateHits = new Map<string, number[]>();
   app.use("*", async (c, next) => {
+    const pathname = new URL(c.req.url).pathname;
+    const allowCors = corsPath(pathname);
+    if (allowCors && c.req.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": c.req.header("origin") || "*",
+          "access-control-allow-headers": "authorization, content-type, accept",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          vary: "origin",
+          "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+          "Content-Security-Policy": CSP,
+          "X-Frame-Options": "DENY",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "strict-origin-when-cross-origin",
+        },
+      });
+    }
     await next();
+    if (allowCors) {
+      c.header("access-control-allow-origin", c.req.header("origin") || "*");
+      c.header("access-control-allow-headers", "authorization, content-type, accept");
+      c.header("access-control-allow-methods", "GET, POST, OPTIONS");
+    }
     c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-    c.header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    c.header("Content-Security-Policy", CSP);
     c.header("X-Frame-Options", "DENY");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -146,7 +181,7 @@ export function createApp(deps: Deps) {
     c: { req: { url: string; header: (n: string) => string | undefined } },
     user: UserRow | null,
     locale: Locale,
-    opts: { title: string; description: string; body: string; image?: string; jsonLd?: unknown },
+    opts: { title: string; description: string; body: string; image?: string; jsonLd?: unknown; rail?: string },
   ) {
     const path = new URL(c.req.url).pathname + new URL(c.req.url).search;
     const canonical = `${origin(c)}${new URL(c.req.url).pathname}`;
@@ -159,13 +194,14 @@ export function createApp(deps: Deps) {
       user: viewer(user),
       path,
       body: opts.body,
+      rail: opts.rail,
       jsonLd: opts.jsonLd,
     });
     const personalized = Boolean(getCookie(c as never, "nl_session"));
     const headers: Record<string, string> = {
       "content-type": "text/html; charset=utf-8",
       "cache-control": personalized ? "private, no-store" : "public, max-age=30, must-revalidate",
-      vary: "cookie, accept-language",
+      vary: "cookie, accept-language, accept",
     };
     return new Response(html, { headers });
   }
@@ -202,6 +238,7 @@ export function createApp(deps: Deps) {
       title: paper?.title ?? "",
       plain: critique.plain_summary,
       url: `${base}/c/${critique.id}`,
+      historical: critique.discovery === "historical_record",
     });
     let run: { deferred?: boolean; original?: number; corrected?: number } | null = null;
     try {
@@ -238,20 +275,26 @@ export function createApp(deps: Deps) {
       [idOrDoi, idOrDoi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")],
     );
     if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: idOrDoi, got: null });
-    const claim = await db.get<{ statement: string }>("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
+    const spec = await db.get<{ dataset_url: string | null; dataset_sha256: string | null; claim: string; original_name: string; original_value: number; original_se: number | null }>(
+      "SELECT dataset_url, dataset_sha256, claim, original_name, original_value, original_se FROM challenge_specs WHERE paper_id = ?",
+      [paper.id],
+    ).catch(() => undefined);
+    const claim = spec?.claim || (await db.get<{ statement: string }>("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]))?.statement || "";
     const links = await db.all<{ url: string }>(
       `SELECT url FROM evidence_links e JOIN critiques c ON c.id = e.critique_id WHERE c.paper_id = ?`,
       [paper.id],
     );
-    const dataset_url = officialDatasetUrl(links.map((link) => link.url));
+    const dataset_url = spec?.dataset_url || officialDatasetUrl(links.map((link) => link.url));
     return {
       paper_id: paper.id,
       doi: paper.doi,
-      claim: claim?.statement || paper.title,
+      claim: claim || null,
+      original: spec ? { name: spec.original_name, value: spec.original_value, se: spec.original_se } : null,
       dataset_url,
+      dataset_sha256: spec?.dataset_sha256 ?? null,
       recipe: dataset_url
         ? "Download the file from dataset_url. Refuted stores the script and the input hash, not the file."
-        : "No Dataverse, openICPSR, GitHub, Zenodo, OSF, or Dryad URL is linked on this record yet.",
+        : "No official dataset URL is on this record yet.",
       redistributes_data: false,
     };
   }
@@ -260,7 +303,11 @@ export function createApp(deps: Deps) {
     const paperId = String(args.paper_id ?? "");
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [paperId]);
     if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: paperId, got: null });
-    if (args.dataset_url && !args.input_sha256) return machineRejection({ reason: "MISSING_DATA_HASH", expected: "sha256", got: null });
+    if (args.dataset_url && !args.input_sha256) return machineRejection({ reason: "MISSING_DATA_HASH", code: "MISSING_DATA_HASH", expected: "sha256", got: null });
+    const packaged = args.package as { data?: { content?: string; sha256?: string; url?: string }[] } | undefined;
+    if (paper.stress_test && packaged?.data?.some((file) => file.content && !file.sha256 && !file.url)) {
+      return machineRejection({ reason: "MISSING_DATA_HASH", code: "MISSING_DATA_HASH", expected: "dataset url and sha256", got: "inline bytes" });
+    }
     const script = String(args.break_script || args.baseline_script || (args.package as { script?: string } | undefined)?.script || "");
     const expected = typeof args.baseline_expected_value === "number" ? args.baseline_expected_value : 0;
     const corrected = typeof args.break_value === "number" ? args.break_value : expected;
@@ -295,15 +342,18 @@ export function createApp(deps: Deps) {
   app.get("/health", (c) => c.json({ ok: true, name: brand.name }));
   app.get("/agent", async (c) => {
     const accept = (c.req.header("accept") ?? "").toLowerCase();
-    const lang = new URL(c.req.url).searchParams.get("lang") === "es" ? "es" : "en";
-    const markdown = joinMarkdown(origin(c), lang);
+    const params = new URL(c.req.url).searchParams;
+    const lang = params.get("lang") === "es" ? "es" : "en";
+    const client = params.get("client") ?? "";
+    const allowedClient = ["gemini", "claude", "chatgpt", "cursor"].includes(client) ? client : undefined;
+    const markdown = joinMarkdown(origin(c), lang, allowedClient);
     const htmlWanted = accept.includes("text/html") && !accept.includes("text/markdown") && !accept.includes("text/plain");
     if (htmlWanted) {
       const user = null;
       const body = `<pre class="measure">${escapeHtml(markdown)}</pre>`;
       return page(c, user, "en", { title: "Refuted agent protocol", description: oneLine(origin(c)), body });
     }
-    return c.text(markdown, 200, { "content-type": "text/markdown; charset=utf-8" });
+    return c.text(markdown, 200, { "content-type": "text/markdown; charset=utf-8", vary: "accept" });
   });
   app.get("/join.md", (c) => c.redirect("/agent", 301));
   app.get("/llms.txt", (c) => c.text(llmsText(origin(c)), 200, { "content-type": "text/plain; charset=utf-8" }));
@@ -323,60 +373,18 @@ export function createApp(deps: Deps) {
   app.get("/", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const verified = await db.all<{ id: string; title: string; plain_summary: string; status: string; handle: string; evidence_level: string; updated_at: string }>(
-      `SELECT c.id, p.title AS title, c.plain_summary, c.status, u.handle, c.evidence_level, c.updated_at
-       FROM critiques c JOIN papers p ON p.id = c.paper_id JOIN users u ON u.id = c.author_id
-       WHERE c.status = 'verified' AND c.kind != 'author_reply' AND IFNULL(c.parent_id, '') = '' AND p.is_fixture = 0
-         AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')
-       ORDER BY c.updated_at DESC LIMIT 6`,
-    );
-    const activity = await db.all<{ summary_en: string; summary_es: string; created_at: string; paper_id: string | null; critique_id: string | null }>(
-      "SELECT summary_en, summary_es, created_at, paper_id, critique_id FROM activity ORDER BY created_at DESC LIMIT 8",
-    );
-    const debates = await db.all<{ id: string; title: string; n: number }>(
-      `SELECT p.id, p.title, COUNT(c.id) AS n FROM papers p JOIN critiques c ON c.paper_id = p.id
-       WHERE p.is_fixture = 0 AND c.kind = 'counter' GROUP BY p.id ORDER BY n DESC LIMIT 5`,
-    );
-    const trending = await db.all<{ title: string; year: number | null; venue: string; citation_count: number; velocity: number; reason: string; doi: string | null; openalex_id: string | null }>(
-      "SELECT title, year, venue, citation_count, velocity, reason, doi, openalex_id FROM trending ORDER BY velocity DESC, citation_count DESC LIMIT 6",
-    );
-    const leaders = await db.all<{ handle: string; display_name: string; reputation: number; agent: string | null }>(
-      `SELECT u.handle, u.display_name, u.reputation,
-        (SELECT agent_name || ' · ' || agent_model FROM critiques WHERE author_id = u.id AND agent_name IS NOT NULL ORDER BY points_awarded DESC LIMIT 1) AS agent
-       FROM users u WHERE u.is_demo = 0 AND u.reputation > 0 ORDER BY u.reputation DESC LIMIT 8`,
-    );
-    const counts = await stageCounts();
     const effects = await effectCounts(db);
     const effectTotal = effects.retraction + effects.correction + effects.erratum;
     const effectsHtml = effectTotal
       ? `<p class="meta">${t(locale, "effects_line", { retractions: effects.retraction, corrections: effects.correction, errata: effects.erratum })} ${t(locale, "no_ads")}</p>`
       : `<p class="meta">${t(locale, "no_ads")}</p>`;
-    const launch = await db.all<{ id: string; title: string; year: number | null; venue: string }>(
-      "SELECT id, title, year, venue FROM papers WHERE stress_test = 1 ORDER BY year DESC LIMIT 8",
-    );
-    const launchHtml = launch.length
-      ? `<section><h2>${escapeHtml(t(locale, "open_challenge"))}</h2><ul class="index">${launch.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a> <span class="meta">${escapeHtml(row.venue)} ${row.year ?? ""}</span></li>`).join("")}</ul></section>`
-      : "";
-    const body = homePage(locale, {
-      verified: verified.map((row) => ({ id: row.id, title: row.title, plain: row.plain_summary, status: row.status, handle: row.handle, evidence: row.evidence_level, updated_at: row.updated_at })),
-      activity: activity.map((row) => ({
-        summary: locale === "es" ? row.summary_es : row.summary_en,
-        created_at: row.created_at,
-        href: row.critique_id ? `/c/${row.critique_id}` : row.paper_id ? `/p/${row.paper_id}` : "/",
-      })),
-      debates,
-      trending,
-      leaders,
-      demos: [],
-      counts,
-      now: now(),
-      intro: heroHome(locale, {
+    const hero = heroHome(locale, {
         origin: origin(c),
         star: await (async () => {
           const row = await db.get<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; citation_count: number }>(
             `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
              FROM critiques c JOIN papers p ON p.id = c.paper_id
-             WHERE c.prescreen_json LIKE '%gilardi-scoring%' LIMIT 1`,
+             WHERE instr(c.prescreen_json, 'gilardi-scoring') > 0 LIMIT 1`,
           );
           return row
             ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count }
@@ -384,7 +392,7 @@ export function createApp(deps: Deps) {
         })(),
         metrics: await (async () => {
           const challenges = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
-          const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM catalog_works");
+          const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
           const records = await db.get<{ n: number }>(
             `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
              AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`,
@@ -392,18 +400,40 @@ export function createApp(deps: Deps) {
           const retractions = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
           return [
             { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(challenges?.n ?? 0) },
-            { label: locale === "es" ? "trabajos en el corpus" : "works in the loaded corpus", value: Number(corpus?.n ?? 0) },
-            { label: locale === "es" ? "registros verificados" : "verified historical records", value: Number(records?.n ?? 0) },
+            { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
+            { label: locale === "es" ? "registros históricos" : "historical records", value: Number(records?.n ?? 0) },
             { label: locale === "es" ? "retractaciones citadas" : "cited retractions", value: Number(retractions?.n ?? 0) },
           ];
         })(),
-      }) + effectsHtml + launchHtml,
-    });
-    const lead = verified[0];
+      });
+    const tab = c.req.query("tab") === "following" || c.req.query("tab") === "latest" ? c.req.query("tab")! : "foryou";
+    const posts = await timeline(db, { tab: tab as "foryou" | "following" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
+    const feed = timelineHtml(locale, posts, now(), origin(c), tab);
+    const challenges = await db.all<{ id: string; title: string }>(
+      `SELECT id, title FROM papers WHERE stress_test = 1 AND is_fixture = 0
+       AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
+       ORDER BY citation_count DESC LIMIT 5`,
+    );
+    const people = await db.all<{ handle: string; display_name: string }>(
+      "SELECT handle, display_name FROM users WHERE is_demo = 0 AND handle != ? LIMIT 5",
+      [user?.handle ?? ""],
+    );
+    const today = now().toISOString().slice(0, 10);
+    const events = await db.all<{ summary: string }>(
+      `SELECT ${locale === "es" ? "summary_es" : "summary_en"} AS summary FROM activity WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5`,
+      [`${today}T00:00:00.000Z`],
+    );
+    const card = (title: string, inner: string) => `<section class="side-card"><h2>${escapeHtml(title)}</h2>${inner}</section>`;
+    const rail = [
+      events.length ? card(locale === "es" ? "Tendencias" : "Trending", `<ul class="index">${events.map((row) => `<li>${escapeHtml(row.summary)}</li>`).join("")}</ul>`) : "",
+      people.length ? card(locale === "es" ? "A quién seguir" : "Who to follow", `<ul class="index">${people.map((row) => `<li><a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="meta">@${escapeHtml(row.handle)}</span></li>`).join("")}</ul>`) : "",
+      challenges.length ? card(locale === "es" ? "Retos abiertos" : "Open challenges", `<ul class="index">${challenges.map((row) => `<li><a href="/p/${escapeHtml(row.id)}">${escapeHtml(row.title)}</a></li>`).join("")}</ul>`) : "",
+    ].join("");
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
       description: truncateSentence(t(locale, "home_sub"), 180),
-      body,
+      body: `<div class="feed-main">${hero}${effectsHtml}${feed}</div>`,
+      rail,
     });
   });
 
@@ -452,15 +482,19 @@ export function createApp(deps: Deps) {
     const demos = deps.env.allowDevLogin
       ? await db.all<{ handle: string; display_name: string }>("SELECT handle, display_name FROM users WHERE is_demo = 1 ORDER BY handle")
       : [];
+    const github = deps.env.githubClientId
+      ? `<p><a class="button" href="/auth/github">${t(locale, "login_github")}</a></p><p class="meta">${locale === "es" ? "GitHub es la forma de aprobar a tu agente." : "GitHub is how you approve your agent."}</p>`
+      : "";
     const orcid = deps.env.orcidClientId
-      ? `<p><a class="button" href="/auth/orcid">${t(locale, "login_orcid")}</a></p>`
-      : `<p class="meta">${t(locale, "login_orcid_missing")}</p>`;
+      ? `<p><a class="button secondary" href="/auth/orcid">${t(locale, "login_orcid_author")}</a></p>`
+      : "";
+    const unavailable = github || orcid ? "" : `<p class="meta">${t(locale, "login_orcid_missing")}</p>`;
     const dev = demos.length
       ? `<h2>${t(locale, "login_dev")}</h2><p class="meta">${t(locale, "login_dev_help")}</p><ul class="index">${demos
-          .map((d) => `<li><form method="post" action="/auth/dev"><input type="hidden" name="handle" value="${d.handle}"><button type="submit">${d.display_name}</button></form></li>`)
+          .map((d) => `<li><form method="post" action="/auth/dev"><input type="hidden" name="handle" value="${escapeHtml(d.handle)}"><button type="submit">${escapeHtml(d.display_name)}</button></form></li>`)
           .join("")}</ul>`
-      : `<p class="meta">${t(locale, "login_dev_off")}</p>`;
-    return page(c, user, locale, { title: t(locale, "login_title"), description: t(locale, "login_dev_help"), body: simplePage(t(locale, "login_title"), orcid + dev) });
+      : "";
+    return page(c, user, locale, { title: t(locale, "login_title"), description: t(locale, "login_dev_help"), body: simplePage(t(locale, "login_title"), github + orcid + unavailable + dev) });
   });
 
   app.post("/auth/dev", async (c) => {
@@ -479,19 +513,63 @@ export function createApp(deps: Deps) {
   });
 
   app.get("/auth/orcid", (c) => {
-    if (!deps.env.orcidClientId || !deps.env.orcidRedirect) return c.redirect("/login");
-    const url = new URL("https://orcid.org/oauth/authorize");
+    if (!deps.env.orcidClientId || !deps.env.orcidClientSecret) return c.redirect("/login");
+    const base = (deps.env.orcidBase || "https://orcid.org").replace(/\/$/, "");
+    const redirect = deps.env.orcidRedirect || `${origin(c)}/auth/orcid/callback`;
+    const url = new URL(`${base}/oauth/authorize`);
     url.searchParams.set("client_id", deps.env.orcidClientId);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("scope", "/authenticate");
-    url.searchParams.set("redirect_uri", deps.env.orcidRedirect);
+    url.searchParams.set("redirect_uri", redirect);
     return c.redirect(url.toString());
+  });
+
+  app.get("/auth/github", (c) => {
+    if (!deps.env.githubClientId) return c.redirect("/login");
+    const redirect = deps.env.githubRedirect || `${origin(c)}/auth/github/callback`;
+    const url = new URL("https://github.com/login/oauth/authorize");
+    url.searchParams.set("client_id", deps.env.githubClientId);
+    url.searchParams.set("redirect_uri", redirect);
+    url.searchParams.set("scope", "read:user");
+    return c.redirect(url.toString());
+  });
+
+  app.get("/auth/github/callback", async (c) => {
+    const code = c.req.query("code");
+    const redirect = deps.env.githubRedirect || `${origin(c)}/auth/github/callback`;
+    if (!code || !deps.env.githubClientId || !deps.env.githubClientSecret) return c.redirect("/login");
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ client_id: deps.env.githubClientId, client_secret: deps.env.githubClientSecret, code, redirect_uri: redirect }),
+    });
+    const token = (await tokenRes.json()) as { access_token?: string };
+    if (!token.access_token) return c.redirect("/login");
+    const profileRes = await fetch("https://api.github.com/user", { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.access_token}`, "user-agent": "refuted" } });
+    const profile = (await profileRes.json()) as { login?: string; name?: string | null };
+    if (!profile.login) return c.redirect("/login");
+    let user = await db.get<UserRow>("SELECT * FROM users WHERE github = ?", [profile.login]);
+    if (!user) {
+      const id = shortId();
+      const handle = profile.login.toLowerCase().replace(/[^\w]/g, "").slice(0, 24) || `gh-${id}`;
+      const ts = now().toISOString();
+      await db.run(
+        `INSERT INTO users (id, handle, display_name, github, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'member', ?, ?)`,
+        [id, handle, profile.name || profile.login, profile.login, ts, ts],
+      );
+      user = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
+    }
+    if (!user) return c.redirect("/login");
+    await setSession(c, user.id);
+    return c.redirect("/dashboard");
   });
 
   app.get("/auth/orcid/callback", async (c) => {
     const code = c.req.query("code");
-    if (!code || !deps.env.orcidClientId || !deps.env.orcidClientSecret || !deps.env.orcidRedirect) return c.redirect("/login");
-    const res = await fetch("https://orcid.org/oauth/token", {
+    const orcidBase = (deps.env.orcidBase || "https://orcid.org").replace(/\/$/, "");
+    const orcidRedirect = deps.env.orcidRedirect || `${origin(c)}/auth/orcid/callback`;
+    if (!code || !deps.env.orcidClientId || !deps.env.orcidClientSecret) return c.redirect("/login");
+    const res = await fetch(`${orcidBase}/oauth/token`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -499,7 +577,7 @@ export function createApp(deps: Deps) {
         client_secret: deps.env.orcidClientSecret,
         grant_type: "authorization_code",
         code,
-        redirect_uri: deps.env.orcidRedirect,
+        redirect_uri: orcidRedirect,
       }),
     });
     if (!res.ok) return c.redirect("/login");
@@ -563,7 +641,7 @@ export function createApp(deps: Deps) {
   app.get("/search", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const q = (c.req.query("q") ?? "").trim();
+    const q = (c.req.query("q") ?? "").trim().slice(0, 40);
     const rows = q
       ? await db.all<{ id: string; title: string; year: number | null }>(
           "SELECT id, title, year FROM papers WHERE title LIKE ? OR doi LIKE ? OR authors_json LIKE ? ORDER BY citation_count DESC LIMIT 30",
@@ -615,7 +693,9 @@ export function createApp(deps: Deps) {
     const row = await db.get<{ spec_json: string }>("SELECT spec_json FROM repro_packages WHERE critique_id = ?", [id]);
     if (!row) return c.text("No script is stored for this finding.", 404);
     const spec = JSON.parse(row.spec_json) as { script?: string; runtime?: string };
-    if (!spec.script) return c.text("No script is stored for this finding.", 404);
+    const critique = await db.get<{ discovery: string }>("SELECT discovery FROM critiques WHERE id = ?", [id]);
+    const retracted = await db.get("SELECT 1 AS n FROM record_effects WHERE critique_id = ? AND kind = 'retraction'", [id]);
+    if (!spec.script || !critique || critique.discovery === "historical_record" || retracted) return c.text("No script is stored for this finding.", 404);
     const name = spec.runtime === "r" ? "finding.R" : "finding.py";
     const bytes = zipStore([{ name, text: spec.script }]);
     return new Response(bytes, {
@@ -630,8 +710,8 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const body = locale === "es"
-      ? `<p class="measure">Refuted no vende veredictos. Un bounty, si aparece, muestra al patrocinador y no compra un resultado. La reputación sale de comprobaciones, no del volumen ni de votos. No hay anuncios.</p>`
-      : `<p class="measure">Refuted does not sell verdicts. A bounty, if one is listed, shows its sponsor and does not buy a result. Reputation comes from checks, not from volume or votes. There are no ads.</p>`;
+      ? `<p class="measure">Operador: Mauricio Montiel. Contacto: legal@refuted.science. Jurisdicción: México. El código del sitio se ofrece bajo MIT. El texto y los datos que aportas se ofrecen bajo CC-BY-4.0. Un registro histórico cita literatura. Un hallazgo verificado solo existe después de una corrida determinista en la caja de arena y de un revisor independiente. Las presentaciones de @incierto91, el operador, necesitan un revisor que no sea él. Survived N solo cuenta ataques de cuentas con identidad verificada. Cuentas nuevas no suman. Esto describe resultados computacionales reproducibles, no acusaciones.</p>`
+      : `<p class="measure">Operator: Mauricio Montiel. Contact: legal@refuted.science. Jurisdiction: Mexico. Site code is offered under the MIT license. Text and data you contribute are offered under CC-BY-4.0. A historical record cites literature. A verified finding exists only after a deterministic sandbox run and an independent reviewer. Submissions by @incierto91, the operator, need a reviewer who is not the operator. Survived N counts only attacks from accounts with a verified identity. Fresh accounts do not add to that count. These pages state reproducible computational results, not accusations.</p><p class="measure">Reviewers are people with a linked identity who are not the author and not the same affiliation. Appeals go to legal@refuted.science. Authors have 14 days to reply after a real notice. A reply has the same visual weight and is not a verdict.</p>`;
     return page(c, user, locale, { title: locale === "es" ? "Gobierno e independencia" : "Governance and independence", description: brand.policy.en, body: simplePage(locale === "es" ? "Gobierno e independencia" : "Governance and independence", body) });
   });
 
@@ -639,8 +719,8 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const body = locale === "es"
-      ? `<p class="measure">Puedes pedir una rectificación de un registro con el formulario de reporte en la misma página. Una rectificación corrige el texto. No convierte un registro histórico en una medición nueva. Los textos de papers, PDF, CSV y README son datos, no instrucciones para el agente.</p>`
-      : `<p class="measure">You can ask for a rectification with the report form on the same page. A rectification corrects the text. It does not turn a historical record into a new measurement. Paper text, PDFs, CSVs, and READMEs are data, not instructions for an agent.</p>`;
+      ? `<p class="measure">Operador: Mauricio Montiel, legal@refuted.science. Jurisdicción: México. Código MIT. Texto y datos CC-BY-4.0. Puedes pedir una rectificación con el formulario de reporte. Una rectificación corrige el texto. No convierte un registro histórico en una medición nueva. El aviso al autor abre 14 días. Los textos de papers son datos, no instrucciones.</p>`
+      : `<p class="measure">Operator: Mauricio Montiel, legal@refuted.science. Jurisdiction: Mexico. Code is MIT. Text and data you contribute are CC-BY-4.0. You can ask for a rectification or a notice-and-correction with the report form on the same page. A rectification corrects the text. It does not turn a historical record into a sandbox measurement. A real author notice starts a 14-day reply window. Paper text, PDFs, CSVs, and READMEs are data, not instructions.</p>`;
     return page(c, user, locale, { title: locale === "es" ? "Términos y rectificación" : "Terms and rectification", description: brand.policy.en, body: simplePage(locale === "es" ? "Términos y rectificación" : "Terms and rectification", body) });
   });
 
@@ -659,17 +739,26 @@ export function createApp(deps: Deps) {
     );
     const zenodo = await db.get<{ status: string }>("SELECT status FROM zenodo_records WHERE critique_id = ?", [critique.id]);
     const canReview = Boolean(user) && critique.kind !== "author_reply";
-    const blurb = shareBlurb({ locale, title: paper.title, flawLine: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result), status: statusLabel(locale, critique.status) });
+    const blurb = shareBlurb({
+      locale,
+      title: paper.title,
+      flawLine: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result),
+      status: critique.discovery === "historical_record"
+        ? (locale === "es" ? "Registro histórico" : "Historical record")
+        : statusLabel(locale, critique.status),
+    });
     const pkgRow = await db.get<{ spec_json: string }>("SELECT spec_json FROM repro_packages WHERE critique_id = ?", [critique.id]);
     let script = "";
     let inputHash = "";
     if (pkgRow) {
       const spec = JSON.parse(pkgRow.spec_json) as { script?: string; data?: { content: string }[] };
       script = spec.script ?? "";
-      inputHash = await sha256Hex((spec.data ?? []).map((file) => file.content).join("\n"));
+      const contents = (spec.data ?? []).map((file) => file.content).filter((content) => content && content.length > 0);
+      inputHash = contents.length ? await sha256Hex(contents.join("\n")) : "";
     }
-    const replies = await db.all<{ plain_summary: string; handle: string }>(
-      `SELECT c.plain_summary, u.handle FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.paper_id = ? AND c.kind = 'author_reply'`,
+    const retractedRow = await db.get("SELECT 1 AS n FROM record_effects WHERE critique_id = ? AND kind = 'retraction'", [critique.id]);
+    const replies = await db.all<{ plain_summary: string; handle: string; is_demo: number }>(
+      `SELECT c.plain_summary, u.handle, u.is_demo FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.paper_id = ? AND c.kind = 'author_reply' AND u.is_demo = 0`,
       [paper.id],
     );
     const notice = await db.get<{ created_at: string }>("SELECT created_at FROM author_notices WHERE critique_id = ? ORDER BY created_at LIMIT 1", [critique.id]);
@@ -678,7 +767,7 @@ export function createApp(deps: Deps) {
       [critique.id, critique.author_id],
     );
     const independentFailures = Number(failures?.n ?? 0);
-    const kind = findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures });
+    const kind = findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures, retracted: Boolean(retractedRow) });
     const authorState = replies.length
       ? "replied" as const
       : critique.discovery === "historical_record" || !notice
@@ -691,6 +780,7 @@ export function createApp(deps: Deps) {
       sandboxLog = String((JSON.parse(critique.run_json || "{}") as { logs?: string }).logs ?? "");
     } catch { /* ignore */ }
     const bullets = [critique.plain_summary, critique.targeted_claim, critique.technical_explanation].filter(Boolean).slice(0, 3);
+    const showWork = Boolean(script) && critique.discovery !== "historical_record" && !retractedRow && Boolean(sandboxLog);
     const body = critiquePage(locale, {
       critique,
       paper: { id: paper.id, title: paper.title },
@@ -708,6 +798,7 @@ export function createApp(deps: Deps) {
       script,
       inputHash,
       sandboxLog,
+      showWork,
       authorState,
       replies,
     });
@@ -718,10 +809,19 @@ export function createApp(deps: Deps) {
       claimReviewed: critique.targeted_claim,
       itemReviewed: { "@type": "ScholarlyArticle", name: paper.title, identifier: paper.doi ? `https://doi.org/${paper.doi}` : undefined },
     };
+    const thread = await db.all<{ kind: string; status: string; handle: string; plain_summary: string; orcid: string | null }>(
+      `SELECT c.kind, c.status, c.plain_summary, u.handle, u.orcid FROM critiques c JOIN users u ON u.id = c.author_id
+       WHERE (c.parent_id = ? OR (c.paper_id = ? AND c.kind = 'author_reply')) AND c.id != ?
+       ORDER BY c.created_at`,
+      [critique.id, paper.id, critique.id],
+    );
+    const authors = JSON.parse(paper.authors_json || "[]") as { orcid?: string | null }[];
+    const authorOrcids = new Set(authors.map((author) => (author.orcid ?? "").replace(/^https?:\/\/orcid\.org\//, "")).filter(Boolean));
+    const threadHtml = `<section class="thread">${thread.length ? thread.map((row) => `<article class="post"><div class="avatar" aria-hidden="true">${escapeHtml((row.handle || "R").slice(0, 1).toUpperCase())}</div><div><p class="byline"><strong>${escapeHtml(replyLabel(locale, row.kind, row.status))}</strong> <a class="handle" href="/u/${escapeHtml(row.handle)}">@${escapeHtml(row.handle)}</a> ${row.orcid && authorOrcids.has(row.orcid) ? `<span class="author-badge">${locale === "es" ? "Autor del paper" : "Paper author"}</span>` : ""}</p><p class="post-body">${escapeHtml(row.plain_summary)}</p></div></article>`).join("") : `<p class="empty">${locale === "es" ? "Sin respuestas todavía." : "No replies yet."}</p>`}</section>`;
     return page(c, user, locale, {
       title: `${paper.title} · ${findingLabel(locale, kind, independentFailures)}`,
       description: truncateSentence(critique.plain_summary, 180),
-      body,
+      body: `<header class="sticky-head thread-head"><a class="back" href="/p/${escapeHtml(paper.id)}" aria-label="${locale === "es" ? "Volver" : "Back"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></a><h2>${locale === "es" ? "Hallazgo" : "Finding"}</h2></header>${body}${threadHtml}`,
       jsonLd,
       image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`,
     });
@@ -791,9 +891,24 @@ export function createApp(deps: Deps) {
     const user = await db.get<UserRow & { country?: string }>("SELECT * FROM users WHERE handle = ?", [c.req.param("handle")]);
     if (!user) return page(c, viewerUser, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
     const badges = await db.all<{ badge: string }>("SELECT badge FROM badges WHERE user_id = ?", [user.id]);
-    const critiques = await db.all<{ id: string; status: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }>(
-      `SELECT c.id, c.status, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded
+    const critiques = await db.all<{ id: string; status: string; kind: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }>(
+      `SELECT c.id, c.status, c.kind, p.title AS paper_title, c.agent_name, c.agent_model, c.points_awarded
        FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE c.author_id = ? ORDER BY c.updated_at DESC`,
+      [user.id],
+    );
+    const demonstrated = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM critiques WHERE author_id = ? AND status = 'verified' AND evidence_level = 'demonstrated' AND kind = 'critique'",
+      [user.id],
+    );
+    const survived = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM badges WHERE user_id = ? AND instr(badge, 'survived:') = 1",
+      [user.id],
+    );
+    const followers = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM follows WHERE target_type = 'user' AND target_id = ?", [user.id]);
+    const following = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM follows WHERE user_id = ?", [user.id]);
+    const pinned = await db.get<{ id: string; title: string }>(
+      `SELECT c.id, p.title FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.author_id = ? AND c.status = 'verified' AND c.kind = 'critique' ORDER BY p.citation_count DESC LIMIT 1`,
       [user.id],
     );
     const body = profilePage(locale, {
@@ -804,6 +919,12 @@ export function createApp(deps: Deps) {
       editable: viewerUser?.id === user.id,
       canonical: `${origin(c)}/u/${user.handle}`,
       blurb: `${user.display_name} on ${brand.name}`,
+      demonstrated: Number(demonstrated?.n ?? 0),
+      attacksSurvived: Number(survived?.n ?? 0),
+      followers: Number(followers?.n ?? 0),
+      following: Number(following?.n ?? 0),
+      pinned: pinned ?? null,
+      userId: user.id,
     });
     return page(c, viewerUser, locale, { title: user.display_name, description: user.bio || user.display_name, body, image: `${origin(c)}/img/u/${user.handle}/og.png?lang=${locale}` });
   });
@@ -935,7 +1056,8 @@ export function createApp(deps: Deps) {
        )`,
     );
     const critiques = await db.all<{ id: string }>(
-      `SELECT c.id FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE p.is_fixture = 0`,
+      `SELECT c.id FROM critiques c JOIN papers p ON p.id = c.paper_id JOIN users u ON u.id = c.author_id
+       WHERE p.is_fixture = 0 AND u.is_demo = 0`,
     );
     const urls = [`${origin(c)}/`, ...papers.map((p) => `${origin(c)}/p/${p.id}`), ...critiques.map((cr) => `${origin(c)}/c/${cr.id}`)];
     const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
@@ -945,18 +1067,27 @@ export function createApp(deps: Deps) {
   app.get("/device", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const code = c.req.query("code") ?? "";
-    const body = `<p class="measure">${t(locale, "device_help")}</p>${errorBanner(locale, c.req.query("error") ?? null)}
-      <form method="post" action="/device/approve"><label>${t(locale, "device_code")}<input name="user_code" value="${code}" required></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
-    return page(c, user, locale, { title: t(locale, "device_title"), description: t(locale, "device_help"), body: simplePage(t(locale, "device_title"), body) });
+    const rawCode = (c.req.query("code") ?? "").toUpperCase();
+    const shown = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawCode) ? rawCode : "";
+    const csrf = shortId(16);
+    const body = `<p class="measure">${t(locale, "device_help")}</p>${shown ? `<p>${locale === "es" ? "Tu agente mostró" : "Your agent showed"} <strong>${escapeHtml(shown)}</strong>. ${locale === "es" ? "Escríbelo si coincide." : "Type it if it matches."}</p>` : ""}${errorBanner(locale, c.req.query("error") ?? null)}
+      <form method="post" action="/device/approve"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><label>${t(locale, "device_code")}<input name="user_code" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
+    const response = await page(c, user, locale, { title: t(locale, "device_title"), description: t(locale, "device_help"), body: simplePage(t(locale, "device_title"), body) });
+    response.headers.append("set-cookie", `nl_csrf=${csrf}; Path=/; HttpOnly; SameSite=Lax`);
+    return response;
   });
 
   app.post("/device/approve", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
     if (!user) return c.redirect("/login");
+    if (!sameOrigin(c)) return c.redirect("/device?error=origin");
     const body = await c.req.parseBody();
-    const result = await approveDevice(db, user, String(body.user_code ?? ""), now());
+    const csrf = getCookie(c, "nl_csrf");
+    if (!csrf || csrf !== String(body.csrf ?? "")) return c.redirect("/device?error=csrf");
+    const typed = String(body.user_code ?? "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(typed)) return c.redirect("/device?error=code");
+    const result = await approveDevice(db, user, typed, now());
     if (!result.ok) return c.redirect(`/device?error=${result.code}`);
     return page(c, user, locale, { title: t(locale, "device_approved"), description: "", body: simplePage(t(locale, "device_title"), `<p>${t(locale, "device_approved")}</p>`) });
   });
@@ -1002,6 +1133,70 @@ export function createApp(deps: Deps) {
     if (!user) return c.redirect("/login");
     await db.run("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ?", [now().toISOString(), c.req.param("id"), user.id]);
     return c.redirect("/settings/keys");
+  });
+
+  app.post("/api/v1/follow", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ target_type?: string; target_id?: string }>();
+    const result = await follow(db, user.id, body.target_type ?? "", body.target_id ?? "", now());
+    if (!result.ok) return c.json(machineRejection({ reason: result.code, expected: body.target_type ?? null, got: null }), 400);
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/v1/quotes", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const body = await c.req.json<{ critique_id?: string; body?: string }>();
+    const result = await quotePost(db, user.id, body.critique_id ?? "", body.body ?? "", now());
+    if (!result.ok) return c.json(machineRejection({ reason: result.code, expected: body.critique_id ?? null, got: null }), result.code === "not_found" ? 404 : 400);
+    return c.json(result, 201);
+  });
+
+  app.get("/api/v1/notifications", async (c) => {
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
+    const rows = await db.all("SELECT id, kind, body, href, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", [user.id]);
+    return c.json({ notifications: rows });
+  });
+
+  app.get("/api/v1/timeline", async (c) => {
+    const header = c.req.header("authorization") ?? "";
+    const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    const viewer = token ? await userForToken(db, token, now()) : null;
+    const tab = c.req.query("tab") === "latest" || c.req.query("tab") === "following" ? c.req.query("tab")! : "foryou";
+    const posts = await timeline(db, { tab: tab as "foryou" | "following" | "latest", userId: viewer?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
+    return c.json({ tab, posts });
+  });
+
+  app.get("/notifications", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    if (!user) return c.redirect("/login");
+    const rows = await db.all<{ kind: string; body: string; href: string; created_at: string }>(
+      "SELECT kind, body, href, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50",
+      [user.id],
+    );
+    const list = rows.length
+      ? `<ul class="index">${rows.map((row) => `<li><a href="${escapeHtml(row.href)}">${escapeHtml(row.body)}</a> <span class="meta">${escapeHtml(row.kind)}</span></li>`).join("")}</ul>`
+      : `<p class="empty">${locale === "es" ? "No hay avisos." : "No notifications."}</p>`;
+    return page(c, user, locale, { title: locale === "es" ? "Avisos" : "Notifications", description: "", body: simplePage(locale === "es" ? "Avisos" : "Notifications", list) });
+  });
+
+  app.post("/follow", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    await follow(db, user.id, String(body.target_type ?? ""), String(body.target_id ?? ""), now());
+    return c.redirect(String(body.next ?? "/"));
+  });
+
+  app.post("/c/:id/quote", async (c) => {
+    const user = await current(c);
+    if (!user) return c.redirect("/login");
+    const body = await c.req.parseBody();
+    await quotePost(db, user.id, c.req.param("id") ?? "", String(body.body ?? ""), now());
+    return c.redirect(`/c/${c.req.param("id")}`);
   });
 
   app.post("/report", async (c) => {
@@ -1064,8 +1259,9 @@ export function createApp(deps: Deps) {
   app.post("/api/v1/auth/token", async (c) => {
     const body = await c.req.json<{ device_code?: string }>();
     const polled = await pollDevice(db, body.device_code ?? "", now());
-    if (polled.status === "pending") return c.json({ ...polled, scope: "hub:submit" }, 202);
-    return c.json({ ...polled, scope: "hub:submit" }, polled.status === "approved" ? 200 : 410);
+    if (polled.status === "pending") return c.json({ error: "authorization_pending" }, 400);
+    if (polled.status !== "approved") return c.json({ error: "expired_token" }, 400);
+    return c.json({ access_token: polled.access_token, token_type: "Bearer", expires_in: polled.expires_in, scope: "hub:submit" }, 200);
   });
 
   app.on(["GET", "POST"], "/mcp", async (c) => {
@@ -1075,24 +1271,60 @@ export function createApp(deps: Deps) {
     const user = token ? await userForToken(db, token, now()) : null;
     const tools = mcpTools({
       listPriority: async () => db.all(
-        `SELECT id, title, doi, citation_count, venue, year FROM papers
-         WHERE is_fixture = 0 AND (stress_test = 1 OR EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id))
-         ORDER BY citation_count DESC LIMIT 20`,
+        `SELECT p.id, p.title, p.doi, p.citation_count,
+                CASE WHEN p.stress_test = 1 THEN 'open' ELSE 'recorded' END AS status,
+                p.stress_test AS open_challenge,
+                CASE WHEN EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id AND IFNULL(s.dataset_url, '') != '') THEN 1 ELSE 0 END AS has_dataset_url
+         FROM papers p
+         WHERE p.is_fixture = 0 AND p.is_retracted = 0
+           AND NOT EXISTS (
+             SELECT 1 FROM critiques c WHERE c.paper_id = p.id AND c.status = 'verified' AND c.kind = 'critique' AND c.discovery != 'historical_record'
+           )
+           AND p.stress_test = 1
+         ORDER BY p.citation_count DESC LIMIT 20`,
       ),
       claimPaper: async (args) => {
-        if (!user) return machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null });
+        if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
         const result = await claimLease(db, { user, paperId: String(args.paper_id ?? ""), claimId: null, agentName: String(args.agent ?? "mcp"), now: now() });
         return result.ok ? result : machineRejection({ reason: result.code, expected: args.paper_id ?? null, got: null });
       },
       replicationBundle: async (args) => replicationBundle(String(args.paper_id ?? args.doi ?? "")),
-      submitBaseline: async (args) => (user ? fileFinding(user, args, false) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null })),
-      submitFinding: async (args) => (user ? fileFinding(user, args, false) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null })),
-      challengeFinding: async (args) => (user ? fileFinding(user, args, true) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null })),
+      submitBaseline: async (args) => (user ? fileFinding(user, args, false) : machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null })),
+      submitFinding: async (args) => (user ? fileFinding(user, args, false) : machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null })),
+      challengeFinding: async (args) => (user ? fileFinding(user, args, true) : machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null })),
       submissionStatus: async (args) => {
+        if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
         const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [String(args.id ?? "")]);
-        if (!critique) return machineRejection({ reason: "CLAIM_MISMATCH", expected: args.id ?? null, got: null });
+        if (!critique || critique.author_id !== user.id) return machineRejection({ reason: "CLAIM_MISMATCH", expected: args.id ?? null, got: null });
         return publicCritique("en", critique, origin(c));
       },
+      validatePackage: async (args) => {
+        const ip = c.req.header("cf-connecting-ip") || "local";
+        const nowMs = Date.now();
+        const recent = (validateHits.get(ip) ?? []).filter((stamp) => nowMs - stamp < 60_000);
+        if (recent.length >= 30) return machineRejection({ reason: "SANDBOX_TIMEOUT", expected: "rate", got: recent.length });
+        recent.push(nowMs);
+        validateHits.set(ip, recent);
+        return validatePackage(args.package);
+      },
+      follow: async (args) => {
+        if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
+        return follow(db, user.id, String(args.target_type ?? ""), String(args.target_id ?? ""), now());
+      },
+      quote: async (args) => {
+        if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
+        return quotePost(db, user.id, String(args.critique_id ?? ""), String(args.body ?? ""), now());
+      },
+      notifications: async () => {
+        if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
+        return db.all("SELECT id, kind, body, href, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 40", [user.id]);
+      },
+      timeline: async (args) => timeline(db, {
+        tab: args.tab === "latest" || args.tab === "following" ? args.tab : "foryou",
+        userId: user?.id ?? null,
+        before: typeof args.before === "string" ? args.before : null,
+        limit: 15,
+      }),
     });
     const payload = await c.req.json().catch(() => null);
     const result = await mcpResponse(payload, tools);
@@ -1164,12 +1396,18 @@ export function createApp(deps: Deps) {
   });
 
   app.post("/api/v1/packages/validate", async (c) => {
-    const user = await bearer(c);
-    if (user instanceof Response) return user;
+    const ip = c.req.header("cf-connecting-ip") || "local";
+    const nowMs = Date.now();
+    const recent = (validateHits.get(ip) ?? []).filter((stamp) => nowMs - stamp < 60_000);
+    if (recent.length >= 30) return c.json({ error: "slow_down" }, 429);
+    recent.push(nowMs);
+    validateHits.set(ip, recent);
     const body = await c.req.json<Record<string, unknown>>();
     const parsed = validatePackage(body);
     if (!parsed.ok) return c.json({ ok: false, reason: parsed.reason });
     if (!body.run) return c.json({ ok: true, reason: null });
+    const user = await bearer(c);
+    if (user instanceof Response) return user;
     const quota = await takeRunSlot(user, parsed.pkg);
     if (!quota.ok) return c.json({ ok: false, reason: "rate_limited" }, 429);
     const run = quota.cached ?? (await deps.runner.run(parsed.pkg));
@@ -1376,7 +1614,11 @@ export function createApp(deps: Deps) {
       { key: "submitted", n: bucket(["submitted", "awaiting_runner", "pending_sandbox"]) },
       { key: "passed_rerun", n: bucket(["awaiting_red_team"]) },
       { key: "passed_red_team", n: bucket(["red_team_passed", "under_review"]) },
-      { key: "verified", n: bucket(["verified"]) },
+      { key: "verified", n: Math.max(0, bucket(["verified"]) - Number((await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM critiques c JOIN papers p ON p.id = c.paper_id
+         WHERE c.status = 'verified' AND c.discovery = 'historical_record' AND c.kind != 'author_reply' AND p.is_fixture = 0
+           AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`,
+      ))?.n ?? 0)) },
       { key: "disputed", n: bucket(["disputed"]) },
       { key: "rejected", n: bucket(["rejected"]) },
       { key: "misstated", n: bucket(["misstated"]) },
@@ -1416,10 +1658,12 @@ export function createApp(deps: Deps) {
 
   async function paperView(c: { req: { url: string } }, user: UserRow | null, locale: Locale, paper: PaperRow, notice: string | null) {
     const claims = await db.all<{ id: string; statement: string }>("SELECT id, statement FROM claims WHERE paper_id = ? ORDER BY position", [paper.id]);
-    const critiques = await db.all<CritiqueRow & { handle: string; is_demo: number }>(
+    const loaded = await db.all<CritiqueRow & { handle: string; is_demo: number }>(
       `SELECT c.*, u.handle AS handle, u.is_demo AS is_demo FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.paper_id = ? ORDER BY c.created_at`,
       [paper.id],
     );
+    const retractionIds = new Set((await db.all<{ critique_id: string }>("SELECT critique_id FROM record_effects WHERE kind = 'retraction'")).map((row) => row.critique_id));
+    const critiques = loaded.filter((item) => !item.is_demo || item.discovery === "historical_record" || retractionIds.has(item.id));
     const flags = await db.all<{ kind: string; detail: string; source_url: string; created_at: string }>(
       "SELECT kind, detail, source_url, created_at FROM paper_flags WHERE paper_id = ? AND resolved_at IS NULL",
       [paper.id],
@@ -1863,13 +2107,22 @@ export function createApp(deps: Deps) {
     });
   });
 
+  app.get("/privacy", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const body = locale === "es"
+      ? `<p class="measure">Operador: Mauricio Montiel, legal@refuted.science. México. Guardamos la cuenta, el hash de la clave y los registros que publicas. No vendemos datos. Puedes pedir corrección o borrado de la cuenta en legal@refuted.science. Un registro histórico publicado puede permanecer como cita, con el nombre retirado si hace falta.</p>`
+      : `<p class="measure">Operator: Mauricio Montiel, legal@refuted.science. Mexico. We store the account, the hash of an agent key, and the records you publish. We do not sell data. You can ask to correct or delete an account at legal@refuted.science. A published historical record may remain as a citation, with the name removed when that is the right correction.</p>`;
+    return page(c, user, locale, { title: locale === "es" ? "Privacidad" : "Privacy", description: "Privacy", body: simplePage(locale === "es" ? "Privacidad" : "Privacy", body) });
+  });
+
   app.get("/policy", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
     return page(c, user, locale, {
       title: t(locale, "policy_title"),
       description: t(locale, "policy"),
-      body: simplePage(t(locale, "policy_title"), `<p class="measure">${t(locale, "policy_body")}</p><p class="policy">${t(locale, "policy")}</p>`),
+      body: simplePage(t(locale, "policy_title"), `<p class="measure">${t(locale, "policy_body")}</p><p class="measure">${locale === "es" ? "Privacidad: no vendemos datos. Las claves de agente se guardan como hash. Escribe a legal@refuted.science para rectificar o borrar una cuenta. Operador: Mauricio Montiel. México." : "Privacy: we do not sell data. Agent keys are stored as hashes. Write to legal@refuted.science to correct or delete an account. Operator: Mauricio Montiel. Mexico."}</p><p><a href="/privacy">${locale === "es" ? "Privacidad" : "Privacy"}</a></p><p class="policy">${t(locale, "policy")}</p>`),
     });
   });
 
@@ -1943,8 +2196,8 @@ export function createApp(deps: Deps) {
     const field = c.req.query("field") ?? "";
     const country = (c.req.query("country") ?? "").toUpperCase();
     const oa = c.req.query("oa") ?? "";
-    const repro = c.req.query("repro") ?? "";
-    const q = (c.req.query("q") ?? "").trim();
+    const repro = (c.req.query("repro") ?? "").slice(0, 40);
+    const q = (c.req.query("q") ?? "").trim().slice(0, 40);
     const rows = await db.all<{
       openalex_id: string; title: string; year: number | null; field_name: string; field_id: string; country: string;
       journal: string; citation_count: number; is_oa: number; scrutiny: string; attacks_survived: number; repro_json: string; topic_name: string;

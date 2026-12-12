@@ -131,7 +131,8 @@ export function validatePackage(input: unknown): { ok: true; pkg: ReproPackage }
   const tolO = typeof original.tolerance === "number" ? original.tolerance : 0;
   const tolC = typeof corrected.tolerance === "number" ? corrected.tolerance : 0;
   if (tolO < 0 || tolC < 0 || tolO > 1e6 || tolC > 1e6) return { ok: false, reason: "bad_tolerance" };
-  const image = typeof raw.image === "string" && raw.image.trim() ? raw.image.trim() : runtime === "r" ? "r-base:4.4-tidyverse" : "python:3.12-slim";
+  const requested = typeof raw.image === "string" && raw.image.trim() ? raw.image.trim() : runtime === "r" ? "r-4.4-sci" : "python-3.12-sci";
+  const image = requested === "python-3.12-sci" ? "python:3.12-slim" : requested === "r-4.4-sci" ? "r-base:4.4-tidyverse" : requested;
   if (!ALLOWED_IMAGE.test(image)) return { ok: false, reason: "bad_image" };
   const pkg: ReproPackage = {
     kind: "script",

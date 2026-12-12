@@ -6,9 +6,17 @@ import { createCrossref, createOpenAlex } from "./lib/openalex";
 import { CloudReproRunner } from "./runner/cloud";
 import { runDaily, ensureDemoUsers } from "./services/domain";
 import { MIGRATION_0007_SQL } from "./db/migration-0007";
+import { MIGRATION_0008_SQL } from "./db/migration-0008";
+import { MIGRATION_0009_SQL } from "./db/migration-0009";
+import { renderCardPng } from "./lib/png-card";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
 
-const MIGRATIONS = [...WORKER_MIGRATIONS, { version: "0007", sql: MIGRATION_0007_SQL }];
+const MIGRATIONS = [
+  ...WORKER_MIGRATIONS,
+  { version: "0007", sql: MIGRATION_0007_SQL },
+  { version: "0008", sql: MIGRATION_0008_SQL },
+  { version: "0009", sql: MIGRATION_0009_SQL },
+];
 
 type Env = {
   DB: D1Like;
@@ -20,10 +28,40 @@ type Env = {
   ORCID_CLIENT_ID?: string;
   ORCID_CLIENT_SECRET?: string;
   ORCID_REDIRECT_URI?: string;
+  ORCID_BASE?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  GITHUB_REDIRECT_URI?: string;
   ALLOW_DEV_LOGIN?: string;
 };
 
 let ready: Promise<void> | null = null;
+
+function contentTypeFor(pathname: string): string | null {
+  const ext = pathname.split(".").pop()?.toLowerCase();
+  switch (ext) {
+    case "css": return "text/css; charset=utf-8";
+    case "js": return "text/javascript; charset=utf-8";
+    case "svg": return "image/svg+xml";
+    case "ttf": return "font/ttf";
+    case "woff2": return "font/woff2";
+    case "png": return "image/png";
+    case "json": return "application/json; charset=utf-8";
+    default: return null;
+  }
+}
+
+function typedAsset(asset: Response, pathname: string): Response {
+  const headers = new Headers(asset.headers);
+  const type = contentTypeFor(pathname);
+  if (type) headers.set("content-type", type);
+  headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  headers.set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return new Response(asset.body, { status: asset.status, headers });
+}
 
 function deps(env: Env): Deps {
   const mailto = env.OPENALEX_MAILTO || "openalex@refuted.science";
@@ -37,12 +75,16 @@ function deps(env: Env): Deps {
       orcidClientId: env.ORCID_CLIENT_ID,
       orcidClientSecret: env.ORCID_CLIENT_SECRET,
       orcidRedirect: env.ORCID_REDIRECT_URI,
+      orcidBase: env.ORCID_BASE,
+      githubClientId: env.GITHUB_CLIENT_ID,
+      githubClientSecret: env.GITHUB_CLIENT_SECRET,
+      githubRedirect: env.GITHUB_REDIRECT_URI,
     },
     openalex: createOpenAlex({ mailto, apiKey: env.OPENALEX_API_KEY }),
     crossref: createCrossref({ mailto }),
     runner: new CloudReproRunner(),
-    imageContentType: "image/svg+xml",
-    renderPng: async (svg) => new TextEncoder().encode(svg),
+    imageContentType: "image/png",
+    renderPng: async (svg) => renderCardPng(svg),
     now: () => new Date(),
   };
 }
@@ -64,9 +106,10 @@ export default {
     await ready;
     const app = createApp(built);
     const response = await app.fetch(request);
-    if (response.status === 404 && request.method === "GET" && new URL(request.url).pathname.includes(".")) {
+    const url = new URL(request.url);
+    if (response.status === 404 && request.method === "GET" && url.pathname.includes(".")) {
       const asset = await env.ASSETS.fetch(request);
-      if (asset.status !== 404) return asset;
+      if (asset.status !== 404) return typedAsset(asset, url.pathname);
     }
     return response;
   },

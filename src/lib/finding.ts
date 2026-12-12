@@ -7,7 +7,10 @@ export function findingClass(input: {
   evidenceLevel: string;
   discovery: string;
   independentFailures: number;
-}): "computational_error" | "fragile" | "baseline_replicated" | "data_unavailable" | "survived" | "nonrepro" | "refuted" | "other" {
+  retracted?: boolean;
+}): "computational_error" | "fragile" | "baseline_replicated" | "data_unavailable" | "survived" | "nonrepro" | "refuted" | "historical" | "retracted" | "other" {
+  if (input.retracted) return "retracted";
+  if (input.discovery === "historical_record") return "historical";
   if (input.independentFailures > 0 && (input.status === "verified" || input.status === "red_team_passed")) return "survived";
   if (input.status === "disputed") return "refuted";
   if (input.status === "rejected") return "nonrepro";
@@ -26,6 +29,8 @@ export function findingLabel(locale: Locale, kind: ReturnType<typeof findingClas
     survived: `Survived ${survived} Red-Team Attacks`,
     nonrepro: "Non-Reproducible",
     refuted: "Refuted",
+    historical: "Historical record · literature cited",
+    retracted: "Retracted by publisher",
     other: "Recorded",
   };
   const es = {
@@ -36,6 +41,8 @@ export function findingLabel(locale: Locale, kind: ReturnType<typeof findingClas
     survived: `Sobrevivió ${survived} ataques`,
     nonrepro: "No reproducible",
     refuted: "Refutado",
+    historical: "Registro histórico · literatura citada",
+    retracted: "Retractado por la revista",
     other: "Registrado",
   };
   return (locale === "es" ? es : en)[kind];

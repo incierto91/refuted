@@ -128,7 +128,17 @@ export function truncateSentence(text: string, max: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   const slice = clean.slice(0, max);
-  const end = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("."), slice.lastIndexOf("? "), slice.lastIndexOf("! "));
+  let end = -1;
+  for (let i = slice.length - 1; i >= 40; i--) {
+    const ch = slice[i];
+    if (ch !== "." && ch !== "?" && ch !== "!") continue;
+    const prev = slice[i - 1] ?? "";
+    const next = slice[i + 1] ?? "";
+    if (ch === "." && /\d/.test(prev) && /\d/.test(next)) continue;
+    if (next !== "" && next !== " ") continue;
+    end = i;
+    break;
+  }
   if (end >= 40) return slice.slice(0, end + 1).trim();
   return truncate(clean, max);
 }

@@ -1,3 +1,12 @@
+function crc32(data: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 /** Uncompressed zip of named text files. Used for scripts only. */
 export function zipStore(files: { name: string; text: string }[]): Uint8Array {
   const chunks: Uint8Array[] = [];
@@ -11,6 +20,7 @@ export function zipStore(files: { name: string; text: string }[]): Uint8Array {
     const view = new DataView(local.buffer);
     view.setUint32(0, 0x04034b50, true);
     view.setUint16(8, 0, true);
+    view.setUint32(14, crc32(data), true);
     view.setUint32(18, data.length, true);
     view.setUint32(22, data.length, true);
     view.setUint16(26, name.length, true);
@@ -20,6 +30,7 @@ export function zipStore(files: { name: string; text: string }[]): Uint8Array {
     const cent = new Uint8Array(46 + name.length);
     const cv = new DataView(cent.buffer);
     cv.setUint32(0, 0x02014b50, true);
+    cv.setUint32(16, crc32(data), true);
     cv.setUint32(20, data.length, true);
     cv.setUint32(24, data.length, true);
     cv.setUint16(28, name.length, true);

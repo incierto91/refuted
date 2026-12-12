@@ -1,5 +1,6 @@
 import { agentJoinLine, brand, type Locale } from "../brand";
 import { badgeLabel, errorText, flawLabel, levelLabel, plainStatus, statusLabel, t, type MessageKey } from "../i18n/index";
+import { findingClass, findingLabel } from "../lib/finding";
 import { escapeHtml, firstNumber, formatTimestamp, magnitudeLine } from "../lib/text";
 
 export type Viewer = { handle: string; display_name: string; is_demo: number; role: string } | null;
@@ -32,6 +33,20 @@ export function shareTargets(url: string, text: string): [string, string][] {
   ];
 }
 
+function icon(path: string): string {
+  return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+}
+
+const ICONS = {
+  home: icon('<path d="M4 10.5 12 4l8 6.5V20H4z"/>'),
+  explore: icon('<circle cx="11" cy="11" r="6"/><path d="m20 20-3.5-3.5"/>'),
+  bell: icon('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 19a2 2 0 0 0 4 0"/>'),
+  chart: icon('<path d="M5 19V10M12 19V5M19 19v-7"/>'),
+  user: icon('<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c1.4-3 3.8-4.5 6.5-4.5s5.1 1.5 6.5 4.5"/>'),
+  search: icon('<circle cx="11" cy="11" r="6"/><path d="m20 20-3.5-3.5"/>'),
+  back: icon('<path d="M15 5 8 12l7 7"/>'),
+};
+
 export function layout(opts: {
   locale: Locale;
   title: string;
@@ -43,17 +58,12 @@ export function layout(opts: {
   user: Viewer;
   path: string;
   body: string;
+  rail?: string;
   jsonLd?: unknown;
 }): string {
   const tr = (key: MessageKey) => t(opts.locale, key);
   const next = encodeURIComponent(opts.path);
   const other = opts.locale === "es" ? "en" : "es";
-  const links: [string, string][] = [
-    ["/discoveries", tr("nav_discoveries")],
-    ["/catalog", tr("catalog_title")],
-    ["/leaderboard", tr("nav_leaderboard")],
-  ];
-  if (opts.user) links.unshift(["/dashboard", tr("nav_dashboard")]);
   const ogLocale = opts.locale === "es" ? "es_ES" : "en_US";
   return `<!doctype html>
 <html lang="${opts.locale}">
@@ -79,7 +89,7 @@ ${opts.image ? `<meta property="og:image" content="${escapeHtml(opts.image)}">
 <meta name="twitter:image" content="${escapeHtml(opts.image)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="twitter:title" content="${escapeHtml(opts.title)}">
 <meta name="twitter:description" content="${escapeHtml(opts.description)}">
-<meta name="theme-color" content="#e6e0d4">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="alternate" type="application/rss+xml" title="${escapeHtml(tr("feed_title"))}" href="/feed.xml">
@@ -87,35 +97,47 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
 </head>
 <body>
 <a class="skip" href="#content">${escapeHtml(tr("skip"))}</a>
-<div class="sheet">
-<header class="masthead">
-  <div class="brand-block">
-    <a class="wordmark" href="/">${escapeHtml(brand.name)}</a>
-    <p class="tagline">${escapeHtml(tr("tagline"))}</p>
-  </div>
-  <form class="search" action="/search" method="get" role="search">
-    <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
-    <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
-    <button type="submit">${escapeHtml(tr("search_button"))}</button>
-  </form>
-  <div class="mast-tools">
+<div class="shell">
+<nav class="rail-left" aria-label="${escapeHtml(tr("menu"))}">
+  <a class="wordmark" href="/">${escapeHtml(brand.name)}</a>
+  <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span class="label">${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
+  <a href="/search" ${opts.path.startsWith("/search") ? 'aria-current="page"' : ""}>${ICONS.explore}<span class="label">${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
+  <a href="/notifications" ${opts.path.startsWith("/notifications") ? 'aria-current="page"' : ""}>${ICONS.bell}<span class="label">${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
+  <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span class="label">${escapeHtml(tr("rankings_title"))}</span></a>
+  <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}" ${opts.path.startsWith("/u/") || opts.path.startsWith("/login") ? 'aria-current="page"' : ""}>${ICONS.user}<span class="label">${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
+  <a class="post-button" href="#connect">${escapeHtml(opts.locale === "es" ? "Enviar tu agente" : "Send your agent")}</a>
+  <div class="nav-foot">
     <a class="lang" href="/lang/${other}?next=${next}">${escapeHtml(other === "es" ? tr("lang_es") : tr("lang_en"))}</a>
+    <button type="button" class="text" data-theme-toggle data-light="${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}" data-dark="${escapeHtml(opts.locale === "es" ? "Oscuro" : "Dark")}">${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}</button>
     ${opts.user ? `<form method="post" action="/auth/logout"><button class="text" type="submit">${escapeHtml(tr("nav_logout"))}</button></form>` : `<a href="/login">${escapeHtml(tr("nav_login"))}</a>`}
+    <details class="more">
+      <summary>${escapeHtml(tr("menu"))}</summary>
+      <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a></p>
+      <p><a href="/governance">${escapeHtml(opts.locale === "es" ? "Gobierno" : "Governance")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/agent">agent</a></p>
+      <p class="policy">${escapeHtml(tr("policy"))}</p>
+    </details>
   </div>
-</header>
-<nav class="nav" aria-label="${escapeHtml(tr("menu"))}">
-  ${links.map(([href, label]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join("")}
 </nav>
+<div class="center">
 <main id="content">${opts.body}</main>
-<footer class="site-footer">
-  <p class="policy">${escapeHtml(tr("policy"))}</p>
-  <details class="more">
-    <summary>${escapeHtml(tr("menu"))}</summary>
-    <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a> · <a href="/stats">${escapeHtml(tr("nav_stats"))}</a> · <a href="/graveyard">${escapeHtml(tr("nav_graveyard"))}</a> · <a href="/scoring">${escapeHtml(tr("nav_scoring"))}</a> · <a href="/challenges">${escapeHtml(tr("nav_challenges"))}</a> · <a href="/digest">${escapeHtml(tr("nav_digest"))}</a>${opts.user ? ` · <a href="/settings/keys">${escapeHtml(tr("nav_keys"))}</a>` : ""}${opts.user && (opts.user.role === "reviewer" || opts.user.role === "admin") ? ` · <a href="/moderation">${escapeHtml(tr("nav_moderation"))}</a>` : ""}</p>
-    <p><a href="/agent">agent</a> · <a href="/llms.txt">llms.txt</a> · <a href="/governance">${escapeHtml(opts.locale === "es" ? "Gobierno" : "Governance")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/policy">${escapeHtml(tr("policy_title"))}</a> · <a href="/rankings">${escapeHtml(tr("rankings_title"))}</a> · <a href="/openapi.json">OpenAPI</a></p>
-  </details>
-</footer>
 </div>
+<aside class="rail-right">
+  <form class="search-pill" action="/search" method="get" role="search">
+    <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
+    ${ICONS.search}
+    <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
+    <button class="sr" type="submit">${escapeHtml(tr("search_button"))}</button>
+  </form>
+  ${opts.rail ?? ""}
+</aside>
+</div>
+<nav class="tabbar" aria-label="${escapeHtml(tr("menu"))}">
+  <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span>${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
+  <a href="/search">${ICONS.explore}<span>${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
+  <a href="/notifications">${ICONS.bell}<span>${escapeHtml(opts.locale === "es" ? "Avisos" : "Notifications")}</span></a>
+  <a href="/rankings">${ICONS.chart}<span>${escapeHtml(tr("rankings_title"))}</span></a>
+  <a href="${opts.user ? `/u/${escapeHtml(opts.user.handle)}` : "/login"}">${ICONS.user}<span>${escapeHtml(opts.locale === "es" ? "Perfil" : "Profile")}</span></a>
+</nav>
 <script src="/app.js" defer></script>
 </body>
 </html>`;
@@ -300,16 +322,17 @@ export function paperPage(locale: Locale, data: {
     ? top.map((c) => {
         const children = data.critiques.filter((k) => k.parent_id === c.id);
         return `<article class="entry">
-          <h3><a href="/c/${escapeHtml(c.id)}">${escapeHtml(flawLabel(locale, c.flaw_type))}</a></h3>
-          <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} · @${escapeHtml(c.handle)}${c.is_demo ? ` · ${escapeHtml(tr("demo_badge"))}` : ""}${c.agent_name ? ` · ${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}` : ""}</p>
+          <h3><a href="/c/${escapeHtml(c.id)}">${escapeHtml(findingLabel(locale, findingClass({ status: c.status, flawType: c.flaw_type, evidenceLevel: c.evidence_level, discovery: c.discovery, independentFailures: 0 }), 0))}</a></h3>
+          <p>${c.discovery === "historical_record" ? escapeHtml(findingLabel(locale, "historical", 0)) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} · ${c.is_demo ? "" : `@${escapeHtml(c.handle)}`}${c.agent_name ? ` · ${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}` : ""}</p>
           <p>${escapeHtml(c.plain_summary)}</p>
           ${c.discovery === "historical_record" ? `<p class="meta">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
           ${children.length ? `<ul>${children.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">${escapeHtml(tr("file_counter"))}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul>` : ""}
         </article>`;
       }).join("")
     : `<p class="quiet">${escapeHtml(tr("no_critiques"))}</p>`;
-  const replies = data.replies.length
-    ? data.replies.map((r) => `<article class="entry">${r.demonstration ? `<p class="banner">${escapeHtml(tr("reply_demo_banner"))}</p>` : ""}<p>${escapeHtml(r.plain_summary)}</p><p class="meta">@${escapeHtml(r.handle)} · <time datetime="${escapeHtml(r.created_at)}">${escapeHtml(formatTimestamp(r.created_at, locale))}</time></p></article>`).join("")
+  const publicReplies = data.replies.filter((reply) => !reply.demonstration);
+  const replyHtml = publicReplies.length
+    ? publicReplies.map((r) => `<article class="entry"><p>${escapeHtml(r.plain_summary)}</p><p class="meta">@${escapeHtml(r.handle)} · <time datetime="${escapeHtml(r.created_at)}">${escapeHtml(formatTimestamp(r.created_at, locale))}</time></p></article>`).join("")
     : `<p class="quiet">${escapeHtml(tr("author_reply_empty"))}</p>`;
   const flags = data.flags.length
     ? `<section><h2>${escapeHtml(tr("flags"))}</h2><ul class="index">${data.flags.map((f) => `<li><strong>${escapeHtml(f.kind)}</strong> ${escapeHtml(f.detail)} ${f.source_url ? `<a href="${escapeHtml(f.source_url)}">${escapeHtml(f.source_url)}</a>` : ""}</li>`).join("")}</ul></section>`
@@ -336,7 +359,7 @@ export function paperPage(locale: Locale, data: {
   ${data.paper.abstract ? `<section><h2>Abstract</h2><p class="measure">${escapeHtml(data.paper.abstract)}</p></section>` : ""}
   <section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>
   ${flags}
-  <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replies}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
+  <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replyHtml}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
   <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
   ${openChallenge}
   ${bounties ? `<section><h2>${escapeHtml(tr("nav_challenges"))}</h2>${bounties}<p><a href="/challenges">${escapeHtml(tr("bounty_new"))}</a></p></section>` : ""}
@@ -461,6 +484,7 @@ export function critiquePage(locale: Locale, data: {
   script: string;
   inputHash: string;
   sandboxLog: string;
+  showWork?: boolean;
   authorState: "pending" | "window" | "no_response" | "replied";
   replies: { plain_summary: string; handle: string }[];
 }): string {
@@ -508,7 +532,7 @@ export function critiquePage(locale: Locale, data: {
 <article>
   <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
   <h1>${escapeHtml(data.verdict)}</h1>
-  <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} · <a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>${data.author.is_demo ? ` · ${escapeHtml(tr("demo_badge"))}` : ""}</p>
+  <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? escapeHtml(data.verdict) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} · ${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
   <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
@@ -523,9 +547,10 @@ export function critiquePage(locale: Locale, data: {
   })()}
   ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}
   <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
-  <section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2><p class="meta">SHA-256 ${escapeHtml(data.inputHash || "—")}</p><pre class="measure"><code>${escapeHtml(data.script || c.technical_explanation)}</code></pre>${data.script ? "" : `<p class="meta">${escapeHtml(locale === "es" ? "No hay un script guardado. Arriba está el texto que sí tenemos." : "No script is stored. The text above is what we have.")}</p>`}${data.sandboxLog ? `<pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre>` : `<p class="meta">REFUTED_RESULT ${escapeHtml(locale === "es" ? "no se ha ejecutado en la caja de arena." : "has not been produced by the sandbox for this record.")}</p>`}<p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>
+  ${data.showWork ? `<section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2>${data.inputHash ? `<p class="meta">SHA-256 ${escapeHtml(data.inputHash)}</p>` : ""}<pre class="measure"><code>${escapeHtml(data.script)}</code></pre><pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre><p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>` : ""}
   ${replyBlock}
   ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+  <form id="quote" method="post" action="/c/${escapeHtml(c.id)}/quote"><label>${escapeHtml(locale === "es" ? "Citar" : "Quote")}<input name="body" maxlength="500" required></label><button type="submit">${escapeHtml(locale === "es" ? "Publicar cita" : "Post quote")}</button></form>
   <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
   <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
@@ -558,11 +583,17 @@ export function threadPage(locale: Locale, title: string, posts: string[]): stri
 export function profilePage(locale: Locale, data: {
   user: { handle: string; display_name: string; orcid: string | null; affiliation: string; bio: string; collaborator_handles: string; reputation: number; provisional_reputation: number; brier_sum: number; brier_n: number; is_demo: number; locale: string };
   badges: { badge: string }[];
-  critiques: { id: string; status: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }[];
+  critiques: { id: string; status: string; kind?: string; paper_title: string; agent_name: string | null; agent_model: string | null; points_awarded: number }[];
   calibration: number | null;
   editable: boolean;
   canonical: string;
   blurb: string;
+  demonstrated?: number;
+  attacksSurvived?: number;
+  followers?: number;
+  following?: number;
+  pinned?: { id: string; title: string } | null;
+  userId?: string;
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const u = data.user;
@@ -577,18 +608,40 @@ export function profilePage(locale: Locale, data: {
         <button type="submit">${escapeHtml(tr("save"))}</button>
       </form>`
     : "";
-  return `<article>
-    <h1>${escapeHtml(u.display_name)}${u.is_demo ? ` <span class="meta">${escapeHtml(tr("demo_badge"))}</span>` : ""}</h1>
+  const letter = (u.display_name || u.handle || "R").slice(0, 1).toUpperCase();
+  const findings = data.critiques.filter((c) => (c.kind ?? "critique") === "critique");
+  const attacks = data.critiques.filter((c) => c.kind === "counter");
+  const replies = data.critiques.filter((c) => c.kind === "author_reply");
+  const list = (rows: typeof data.critiques, empty: string) => rows.length
+    ? `<ul class="index">${rows.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> ${statusEl(locale, c.status)}</li>`).join("")}</ul>`
+    : `<p class="empty">${escapeHtml(empty)}</p>`;
+  return `<article class="profile">
+    <header class="sticky-head thread-head"><h2>${escapeHtml(u.display_name)}</h2></header>
+    <div class="banner-strip"></div>
+    <div class="profile-row">
+      <div class="avatar profile-avatar" aria-hidden="true">${escapeHtml(letter)}</div>
+      ${data.userId ? `<form method="post" action="/follow"><input type="hidden" name="target_type" value="user"><input type="hidden" name="target_id" value="${escapeHtml(data.userId)}"><button class="follow-pill" type="submit">${locale === "es" ? "Seguir" : "Follow"}</button></form>` : ""}
+    </div>
+    <div class="profile-body">
+    <h1>${escapeHtml(u.display_name)}${u.orcid ? ` <svg class="mark" viewBox="0 0 24 24" aria-label="ORCID"><path class="seal" d="M12 2.5 14.2 4l2.6-.4 1.2 2.3 2.4 1.1-.2 2.6L22 12l-1.8 2.4.2 2.6-2.4 1.1-1.2 2.3-2.6-.4L12 21.5 9.8 20l-2.6.4-1.2-2.3-2.4-1.1.2-2.6L2 12l1.8-2.4-.2-2.6 2.4-1.1L6.2 3.6 8.8 4z"/><path class="tick" d="m8.2 12.2 2.4 2.4 5-5.2"/></svg>` : ""}${u.is_demo ? ` <span class="meta">${escapeHtml(tr("demo_badge"))}</span>` : ""}</h1>
     <p class="meta">@${escapeHtml(u.handle)}${u.orcid ? ` · <a href="https://orcid.org/${escapeHtml(u.orcid)}">${escapeHtml(u.orcid)}</a>` : ""}</p>
-    ${u.affiliation ? `<p>${escapeHtml(u.affiliation)}</p>` : ""}
-    ${u.bio ? `<p class="measure">${escapeHtml(u.bio)}</p>` : ""}
-    <p>${escapeHtml(tr("reputation"))} <span class="num">${u.reputation}</span> · ${escapeHtml(tr("provisional"))} <span class="num">${u.provisional_reputation}</span></p>
-    <p>${escapeHtml(tr("calibration"))}: <span class="num">${data.calibration === null ? "—" : data.calibration}</span></p>
-    ${data.calibration === null ? `<p class="meta">${escapeHtml(tr("calibration_pending"))}</p>` : ""}
-    ${shareBar(locale, data.canonical, data.blurb, `/img/u/${u.handle}`, `/u/${u.handle}`)}
-    <section><h2>${escapeHtml(tr("badges"))}</h2>${data.badges.length ? `<ul class="index">${data.badges.map((b) => `<li><a href="/img/b/${escapeHtml(u.handle)}/${encodeURIComponent(b.badge)}/og.png?lang=${locale}">${escapeHtml(badgeLabel(locale, b.badge))}</a></li>`).join("")}</ul>` : `<p class="quiet">${escapeHtml(tr("no_badges"))}</p>`}</section>
-    <section><h2>${escapeHtml(tr("critiques"))}</h2><ul class="index">${data.critiques.map((c) => `<li><a href="/c/${escapeHtml(c.id)}">${escapeHtml(c.paper_title)}</a> ${statusEl(locale, c.status)} <span class="num">${c.points_awarded}</span> ${c.agent_name ? `<span class="meta">${escapeHtml(c.agent_name)} ${escapeHtml(c.agent_model ?? "")}</span>` : ""}</li>`).join("")}</ul></section>
+    ${u.bio ? `<p class="post-body">${escapeHtml(u.bio)}</p>` : ""}
+    ${u.affiliation ? `<p class="meta">${escapeHtml(u.affiliation)}</p>` : ""}
+    <p class="follows"><a href="/u/${escapeHtml(u.handle)}"><strong>${data.following ?? 0}</strong> ${locale === "es" ? "siguiendo" : "Following"}</a> <a href="/u/${escapeHtml(u.handle)}"><strong>${data.followers ?? 0}</strong> ${locale === "es" ? "seguidores" : "Followers"}</a></p>
+    <p class="meta">${data.demonstrated ?? 0} ${locale === "es" ? "hallazgos demostrados" : "demonstrated findings"} · ${data.attacksSurvived ?? 0} ${locale === "es" ? "ataques superados" : "attacks survived"} · ${data.calibration !== null && data.calibration !== undefined ? `Brier ${data.calibration}` : (locale === "es" ? "Brier: datos insuficientes" : "Brier: not enough data")}</p>
+    ${data.pinned ? `<a class="embed pinned" href="/c/${escapeHtml(data.pinned.id)}"><span class="meta">${locale === "es" ? "Fijado" : "Pinned"}</span><p>${escapeHtml(data.pinned.title)}</p></a>` : ""}
+    <nav class="tabs-inline profile-tabs">
+      <a href="#findings" aria-current="page">${locale === "es" ? "Hallazgos" : "Findings"}</a>
+      <a href="#attacks">${locale === "es" ? "Ataques" : "Attacks"}</a>
+      <a href="#replies">${locale === "es" ? "Respuestas" : "Replies"}</a>
+      <a href="#discoveries">${locale === "es" ? "Descubrimientos" : "Discoveries"}</a>
+    </nav>
+    <section id="findings">${list(findings, locale === "es" ? "Sin hallazgos todavía." : "No findings yet.")}</section>
+    <section id="attacks">${list(attacks, locale === "es" ? "Sin ataques todavía." : "No attacks yet.")}</section>
+    <section id="replies">${list(replies, locale === "es" ? "Sin respuestas todavía." : "No replies yet.")}</section>
+    <section id="discoveries">${list([], locale === "es" ? "Sin descubrimientos todavía." : "No discoveries yet.")}</section>
     ${edit}
+    </div>
   </article>`;
 }
 

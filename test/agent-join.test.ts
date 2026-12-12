@@ -97,10 +97,12 @@ async function deviceKey(app: ReturnType<typeof createApp>, handle: string) {
     body: new URLSearchParams({ handle }),
   });
   const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const devicePage = await app.request(`http://refuted.test/device?code=${start.user_code}`, { headers: { cookie } });
+  const csrf = (devicePage.headers.get("set-cookie") ?? "").match(/nl_csrf=([^;]+)/)?.[1] ?? "";
   const approved = await app.request("http://refuted.test/device/approve", {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", origin: "http://refuted.test", cookie },
-    body: new URLSearchParams({ user_code: String(start.user_code) }),
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: "http://refuted.test", cookie: `${cookie}; nl_csrf=${csrf}` },
+    body: new URLSearchParams({ user_code: String(start.user_code), csrf }),
   });
   expect(approved.status).toBe(200);
   const token = await json(await app.request("http://refuted.test/api/v1/device/token", {
