@@ -130,6 +130,40 @@ export function originalityDecision(prior: PriorArt[]): { original: boolean; mat
   return { original: matches.length === 0, matches };
 }
 
+export type BrowseWorksOptions = {
+  q?: string;
+  field?: string;
+  year?: string;
+  oa?: boolean;
+  retracted?: boolean;
+  sort?: "citations" | "recent" | "relevance";
+  page?: number;
+  perPage?: number;
+};
+
+export type BrowseWorksResult = {
+  total: number;
+  page: number;
+  perPage: number;
+  works: OpenAlexWork[];
+};
+
+export const WORLD_FIELDS: { id: string; es: string; en: string }[] = [
+  { id: "", es: "Todas las áreas", en: "All fields" },
+  { id: "27", es: "Medicina", en: "Medicine" },
+  { id: "20", es: "Economía", en: "Economics" },
+  { id: "17", es: "IA y Computación", en: "CS & AI" },
+  { id: "32", es: "Psicología", en: "Psychology" },
+  { id: "23", es: "Clima y Ambiente", en: "Environment" },
+  { id: "11", es: "Biología", en: "Biology" },
+  { id: "31", es: "Física", en: "Physics" },
+  { id: "28", es: "Neurociencia", en: "Neuroscience" },
+  { id: "33", es: "Ciencias Sociales", en: "Social Sciences" },
+  { id: "22", es: "Ingeniería", en: "Engineering" },
+  { id: "26", es: "Matemáticas", en: "Mathematics" },
+  { id: "16", es: "Química", en: "Chemistry" },
+];
+
 export type OpenAlexClient = {
   getByDoi(doi: string): Promise<OpenAlexWork | null>;
   getById(openalexId: string): Promise<OpenAlexWork | null>;
@@ -138,6 +172,7 @@ export type OpenAlexClient = {
   retracted(fieldId: string): Promise<OpenAlexWork[]>;
   corpus(perPage: number): Promise<OpenAlexWork[]>;
   searchWorks(query: string): Promise<PriorArt[]>;
+  browseWorks?(opts: BrowseWorksOptions): Promise<BrowseWorksResult>;
 };
 
 async function readJson(res: Response): Promise<unknown> {
@@ -243,6 +278,37 @@ export function createOpenAlex(opts: {
           url: work?.landingUrl || (work?.doi ? `https://doi.org/${work.doi}` : ""),
         };
       }).filter((item) => item.title);
+    },
+    async browseWorks(bopts) {
+      const page = Math.max(1, Math.min(50, Math.floor(bopts.page ?? 1)));
+      const perPage = Math.max(5, Math.min(25, Math.floor(bopts.perPage ?? 20)));
+      const filters: string[] = ["type:article|preprint|review"];
+      if (bopts.field && /^\d+$/.test(bopts.field)) {
+        filters.push(`primary_topic.field.id:${bopts.field}`);
+      }
+      if (bopts.year === "2020-2026") filters.push("publication_year:2020-2026");
+      else if (bopts.year === "2010-2019") filters.push("publication_year:2010-2019");
+      else if (bopts.year === "2000-2009") filters.push("publication_year:2000-2009");
+      else if (bopts.year === "<2000") filters.push("publication_year:<2000");
+      else if (bopts.year && /^\d{4}$/.test(bopts.year)) filters.push(`publication_year:${bopts.year}`);
+      if (bopts.oa) filters.push("is_oa:true");
+      if (bopts.retracted) filters.push("is_retracted:true");
+
+      const q: Record<string, string> = {
+        filter: filters.join(","),
+        page: String(page),
+        "per-page": String(perPage),
+      };
+      const searchStr = (bopts.q ?? "").trim();
+      if (searchStr) q.search = searchStr;
+      if (bopts.sort === "recent") q.sort = "publication_date:desc";
+      else if (bopts.sort === "relevance" && searchStr) q.sort = "relevance_score:desc";
+      else q.sort = "cited_by_count:desc";
+
+      const res = await fetchImpl(url("/works", q), { headers: { accept: "application/json" } });
+      const json = (await readJson(res)) as { meta?: { count?: number }; results?: RawWork[] };
+      const works = (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
+      return { total: Number(json.meta?.count ?? works.length), page, perPage, works };
     },
   };
 }

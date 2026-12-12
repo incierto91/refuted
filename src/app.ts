@@ -11,7 +11,7 @@ import { sha256Hex } from "./lib/text";
 import { AGENT_EXAMPLE, agentsDocument, claimsSchema, joinMarkdown, llmsText, mcpDescriptor, oneLine, openApi, packageSchema, robotsText, securityText, submissionSchema } from "./agent/protocol";
 import type { Db } from "./db/index";
 import { plainStatus, t } from "./i18n/index";
-import type { CrossrefClient, OpenAlexClient, OpenAlexWork } from "./lib/openalex";
+import { WORLD_FIELDS, type CrossrefClient, type OpenAlexClient, type OpenAlexWork } from "./lib/openalex";
 import { isOpenAlexId, normalizeDoi, openAlexKey } from "./lib/text";
 import type { ReproRunner } from "./lib/repro";
 import { validatePackage } from "./lib/repro";
@@ -66,6 +66,8 @@ import {
   paperForm,
   paperPage,
   profilePage,
+  explorePage,
+  worldWorkPage,
   shareBar,
   simplePage,
   threadPage,
@@ -1712,7 +1714,109 @@ export function createApp(deps: Deps) {
     return c.redirect("/digest?notice=saved");
   });
 
-  app.get("/explore", (c) => c.redirect("/search", 301));
+  app.get("/explore", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const es = locale === "es";
+    const q = (c.req.query("q") ?? "").trim().slice(0, 120);
+    const field = (c.req.query("field") ?? "").trim();
+    const year = (c.req.query("year") ?? "").trim();
+    const oa = c.req.query("oa") === "1";
+    const retracted = c.req.query("retracted") === "1";
+    const rawSort = c.req.query("sort") ?? "";
+    const sort: "citations" | "recent" | "relevance" =
+      rawSort === "recent" ? "recent" : (rawSort === "relevance" && q) ? "relevance" : "citations";
+    const pageNum = Math.max(1, Math.min(50, Number.parseInt(c.req.query("page") ?? "1", 10) || 1));
+
+    let total = 0;
+    let works: OpenAlexWork[] = [];
+    let errorMsg: string | null = null;
+
+    if (q && /^10\.\d{4,9}\//.test(q.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""))) {
+      const w = await lookupWork(q);
+      if (w) {
+        const local = await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?) OR openalex_id = ?", [w.doi ?? "", w.openalexId]);
+        if (local) return c.redirect(`/p/${local.id}${es ? "?lang=es" : ""}`, 302);
+        return c.redirect(`/w/${w.openalexId}${es ? "?lang=es" : ""}`, 302);
+      }
+    }
+
+    if (deps.openalex.browseWorks) {
+      try {
+        const res = await deps.openalex.browseWorks({ q, field, year, oa, retracted, sort, page: pageNum, perPage: 20 });
+        total = res.total;
+        works = res.works;
+      } catch {
+        errorMsg = es ? "OpenAlex tardó en responder; intenta de nuevo en unos segundos." : "OpenAlex was temporarily slow; please retry in a few seconds.";
+      }
+    }
+
+    const localMap = new Map<string, string>();
+    if (works.length > 0) {
+      const oaIds = works.map((w) => w.openalexId).filter(Boolean);
+      const dois = works.map((w) => (w.doi ?? "").toLowerCase()).filter(Boolean);
+      if (oaIds.length || dois.length) {
+        const clauses: string[] = [];
+        const params: string[] = [];
+        if (oaIds.length) {
+          clauses.push(`openalex_id IN (${oaIds.map(() => "?").join(",")})`);
+          params.push(...oaIds);
+        }
+        if (dois.length) {
+          clauses.push(`lower(doi) IN (${dois.map(() => "?").join(",")})`);
+          params.push(...dois);
+        }
+        const matched = await db.all<{ id: string; openalex_id: string | null; doi: string | null }>(
+          `SELECT id, openalex_id, doi FROM papers WHERE ${clauses.join(" OR ")}`,
+          params,
+        );
+        for (const m of matched) {
+          if (m.openalex_id) localMap.set(m.openalex_id, m.id);
+          if (m.doi) localMap.set(m.doi.toLowerCase(), m.id);
+        }
+      }
+    }
+
+    const mapped = works.map((w) => ({
+      openalexId: w.openalexId,
+      doi: w.doi,
+      title: w.title,
+      authors: w.authors.map((a) => a.name).filter(Boolean),
+      venue: w.venue,
+      year: w.year,
+      field: w.field,
+      citationCount: w.citationCount,
+      isRetracted: w.retracted,
+      landingUrl: w.landingUrl,
+      localId: localMap.get(w.openalexId) ?? (w.doi ? localMap.get(w.doi.toLowerCase()) : null) ?? null,
+    }));
+
+    c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    return page(c, user, locale, {
+      title: es ? "Explorar ciencia mundial" : "Explore world science",
+      description: es ? "Explora más de 250 millones de estudios científicos del mundo y ponlos a prueba con código abierto." : "Explore over 250 million scientific studies worldwide and stress-test them with open code.",
+      body: explorePage(locale, {
+        q, field, year, oa, retracted, sort, page: pageNum, perPage: 20, total,
+        fields: WORLD_FIELDS, works: mapped, error: errorMsg,
+      }),
+    });
+  });
+
+  app.post("/w/:id/materialize", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const es = locale === "es";
+    const id = (c.req.param("id") ?? "").trim();
+    const existing = await db.get<{ id: string }>("SELECT id FROM papers WHERE openalex_id = ?", [id]);
+    if (existing) return c.redirect(`/p/${existing.id}${es ? "?lang=es" : ""}`, 303);
+    const work = await deps.openalex.getById(id);
+    if (!work) return c.redirect(`/explore${es ? "?lang=es" : ""}`, 303);
+    const created = await createPaper(db, { user, work, claims: [], now: now() });
+    if (!work.retracted) {
+      await db.run("UPDATE papers SET stress_test = 1 WHERE id = ?", [created.paper.id]);
+    }
+    return c.redirect(`/p/${created.paper.id}${es ? "?lang=es" : ""}`, 303);
+  });
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
@@ -3089,13 +3193,31 @@ export function createApp(deps: Deps) {
   async function catalogWorkPage(c: Context) {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const id = c.req.param("id") ?? "";
+    const es = locale === "es";
+    const id = (c.req.param("id") ?? "").trim();
+    const alreadyLocal = await db.get<{ id: string }>("SELECT id FROM papers WHERE openalex_id = ?", [id]);
+    if (alreadyLocal) return c.redirect(`/p/${alreadyLocal.id}${es ? "?lang=es" : ""}`, 302);
     const work = await db.get<{
       openalex_id: string; doi: string | null; title: string; year: number | null; language: string; journal: string;
       domain_name: string; field_name: string; subfield: string; topic_name: string; country: string; institution: string;
       citation_count: number; is_oa: number; oa_status: string; oa_url: string; repro_json: string; scrutiny: string; attacks_survived: number;
     }>("SELECT * FROM catalog_works WHERE openalex_id = ?", [id]);
-    if (!work) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!work) {
+      const liveWork = /^W\d+$/i.test(id) ? await deps.openalex.getById(id) : null;
+      if (liveWork) {
+        if (liveWork.doi) {
+          const byDoi = await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", [liveWork.doi]);
+          if (byDoi) return c.redirect(`/p/${byDoi.id}${es ? "?lang=es" : ""}`, 302);
+        }
+        c.header("Cache-Control", "public, max-age=600, stale-while-revalidate=3600");
+        return page(c, user, locale, {
+          title: liveWork.title,
+          description: `${liveWork.field || "Science"} · ${liveWork.venue || ""} ${liveWork.year ?? ""} · ${liveWork.citationCount} citations`,
+          body: worldWorkPage(locale, { work: { ...liveWork, authors: liveWork.authors.map((a) => a.name).filter(Boolean), isRetracted: liveWork.retracted }, origin: origin(c) }),
+        });
+      }
+      return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
+    }
     const repro = JSON.parse(work.repro_json || "[]") as { source: string; url: string }[];
     const local = work.doi ? await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", [work.doi]) : undefined;
     const status = t(locale, `scrutiny_${work.scrutiny}` as "scrutiny_untouched");

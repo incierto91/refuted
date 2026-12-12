@@ -142,12 +142,13 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
     <a class="wordmark" href="/"><span class="wordmark-dot" aria-hidden="true"></span>${escapeHtml(brand.name)}</a>
     <nav class="top-nav" aria-label="${escapeHtml(tr("menu"))}">
       <a href="/#mission" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${escapeHtml(opts.locale === "es" ? "Retos" : "Challenges")}</a>
+      <a href="/explore" ${opts.path.startsWith("/explore") || opts.path.startsWith("/w/") ? 'aria-current="page"' : ""}>${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</a>
       <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${escapeHtml(tr("rankings_title"))}</a>
       <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${escapeHtml(tr("nav_graveyard"))}</a>
       <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${escapeHtml(opts.locale === "es" ? "Añadir DOI" : "Add DOI")}</a>
     </nav>
     <div class="topbar-right">
-      <form class="search-pill" action="/search" method="get" role="search">
+      <form class="search-pill" action="/explore" method="get" role="search">
         <label class="sr" for="q">${escapeHtml(tr("search_label"))}</label>
         ${ICONS.search}
         <input id="q" name="q" type="search" placeholder="${escapeHtml(tr("search_placeholder"))}" autocomplete="off">
@@ -182,7 +183,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
   <a href="/" ${opts.path === "/" || opts.path.startsWith("/?") ? 'aria-current="page"' : ""}>${ICONS.home}<span>${escapeHtml(opts.locale === "es" ? "Inicio" : "Home")}</span></a>
   <a href="/rankings" ${opts.path.startsWith("/rankings") ? 'aria-current="page"' : ""}>${ICONS.chart}<span>${escapeHtml(tr("rankings_title"))}</span></a>
   <a href="/graveyard" ${opts.path.startsWith("/graveyard") ? 'aria-current="page"' : ""}>${ICONS.shield}<span>${escapeHtml(tr("nav_graveyard"))}</span></a>
-  <a href="/papers/new" ${opts.path.startsWith("/papers/new") ? 'aria-current="page"' : ""}>${ICONS.explore}<span>${escapeHtml(opts.locale === "es" ? "Añadir" : "Add")}</span></a>
+  <a href="/explore" ${opts.path.startsWith("/explore") || opts.path.startsWith("/w/") ? 'aria-current="page"' : ""}>${ICONS.explore}<span>${escapeHtml(opts.locale === "es" ? "Explorar" : "Explore")}</span></a>
 </nav>
 <script src="/app.js" defer></script>
 </body>
@@ -1421,5 +1422,172 @@ export function dashboardPage(locale: Locale, data: {
     <section><h2>${escapeHtml(tr("dashboard_doing"))}</h2><ul class="index">${leases}</ul></section>
     <section><h2>${escapeHtml(tr("dashboard_stages"))}</h2><ul class="stack">${items}</ul></section>
     <section><h2>${escapeHtml(tr("badges"))}</h2><ul class="index">${badges}</ul></section>
+  </article>`;
+}
+
+
+export function explorePage(locale: Locale, data: {
+  q: string;
+  field: string;
+  year: string;
+  oa: boolean;
+  retracted: boolean;
+  sort: string;
+  page: number;
+  perPage: number;
+  total: number;
+  fields: { id: string; es: string; en: string }[];
+  works: {
+    openalexId: string;
+    doi: string | null;
+    title: string;
+    authors: string[];
+    venue: string;
+    year: number | null;
+    field: string;
+    citationCount: number;
+    isRetracted: boolean;
+    landingUrl: string;
+    localId?: string | null;
+  }[];
+  error?: string | null;
+}): string {
+  const es = locale === "es";
+  const buildHref = (overrides: Record<string, string>) => {
+    const p = new URLSearchParams();
+    const state: Record<string, string> = {
+      q: data.q,
+      field: data.field,
+      year: data.year,
+      oa: data.oa ? "1" : "",
+      retracted: data.retracted ? "1" : "",
+      sort: data.sort,
+      page: "1",
+      ...overrides,
+    };
+    if (es) p.set("lang", "es");
+    for (const [k, v] of Object.entries(state)) {
+      if (v && !(k === "page" && v === "1") && !(k === "sort" && v === "citations")) p.set(k, v);
+    }
+    const qs = p.toString();
+    return qs ? `/explore?${qs}` : "/explore";
+  };
+
+  const chips = data.fields.map((f) => {
+    const active = f.id === data.field;
+    return `<a class="explore-chip${active ? " active" : ""}" href="${escapeHtml(buildHref({ field: f.id, page: "1" }))}">${escapeHtml(es ? f.es : f.en)}</a>`;
+  }).join("");
+
+  const cards = data.works.map((w) => {
+    const targetHref = w.localId
+      ? `/p/${escapeHtml(w.localId)}${es ? "?lang=es" : ""}`
+      : `/w/${escapeHtml(w.openalexId)}${es ? "?lang=es" : ""}`;
+    const authors = w.authors.length > 3 ? `${w.authors.slice(0, 3).join(", ")} et al.` : w.authors.join(", ");
+    const badges: string[] = [];
+    if (w.localId) badges.push(`<span class="status status-verified">${es ? "En Refuted" : "In Refuted"}</span>`);
+    if (w.isRetracted) badges.push(`<span class="status status-disputed">${es ? "Retractado" : "Retracted"}</span>`);
+    else if (w.landingUrl) badges.push(`<span class="badge-soft">${es ? "Acceso abierto" : "Open access"}</span>`);
+    const metaParts = [w.venue, w.year ? String(w.year) : "", w.field].filter(Boolean).join(" · ");
+    return `<article class="explore-card">
+      <div class="explore-card-top">
+        <div class="explore-badges">${badges.join("")}</div>
+        <span class="meta num">${w.citationCount.toLocaleString("en-US")} ${es ? "citas" : "citations"}</span>
+      </div>
+      <h3><a href="${targetHref}">${escapeHtml(w.title)}</a></h3>
+      ${authors ? `<p class="meta" style="margin:4px 0 0">${escapeHtml(authors)}</p>` : ""}
+      <div class="explore-card-foot">
+        <span class="meta">${escapeHtml(metaParts)}</span>
+        <a class="action-link" href="${targetHref}">${w.localId ? (es ? "Ver en Refuted →" : "View in Refuted →") : (es ? "Poner a prueba →" : "Stress-test →")}</a>
+      </div>
+    </article>`;
+  }).join("");
+
+  const hasPrev = data.page > 1;
+  const hasNext = data.page * data.perPage < data.total && data.page < 50 && data.works.length === data.perPage;
+  const pager = (hasPrev || hasNext)
+    ? `<nav class="explore-pager" aria-label="${es ? "Paginación" : "Pagination"}">
+        ${hasPrev ? `<a class="util-btn" href="${escapeHtml(buildHref({ page: String(data.page - 1) }))}">← ${es ? "Anterior" : "Previous"}</a>` : `<span></span>`}
+        <span class="meta">${es ? `Página ${data.page}` : `Page ${data.page}`}</span>
+        ${hasNext ? `<a class="util-btn" href="${escapeHtml(buildHref({ page: String(data.page + 1) }))}">${es ? "Siguiente" : "Next"} →</a>` : `<span></span>`}
+      </nav>`
+    : "";
+
+  const totalLabel = data.total > 0
+    ? (es ? `${data.total.toLocaleString("en-US")} estudios indexados en vivo vía OpenAlex` : `${data.total.toLocaleString("en-US")} studies indexed live via OpenAlex`)
+    : (es ? "Índice mundial en vivo vía OpenAlex" : "Live world index via OpenAlex");
+
+  return `<section class="explore-hero">
+    <p class="eyebrow">${escapeHtml(totalLabel)}</p>
+    <h1>${escapeHtml(es ? "Explora toda la ciencia mundial" : "Explore all world science")}</h1>
+    <p class="measure">${escapeHtml(es ? "Busca entre más de 250 millones de artículos actualizados al día. En cuanto tú o tu IA eligen un estudio para ponerlo a prueba con código, entra automáticamente al tablero de Refuted." : "Browse over 250 million papers updated daily. The moment you or your AI pick a study to stress-test with open code, it enters the Refuted board automatically.")}</p>
+  </section>
+  <div class="explore-chips" role="navigation" aria-label="${es ? "Disciplinas" : "Fields"}">${chips}</div>
+  <form class="explore-filters" method="get" action="/explore">
+    ${es ? `<input type="hidden" name="lang" value="es">` : ""}
+    ${data.field ? `<input type="hidden" name="field" value="${escapeHtml(data.field)}">` : ""}
+    <input type="search" name="q" value="${escapeHtml(data.q)}" placeholder="${escapeHtml(es ? "Título, tema, autor o DOI (ej. CRISPR, 10.1038/...)" : "Title, topic, author, or DOI (e.g. CRISPR, 10.1038/...)")}">
+    <select name="sort" aria-label="${es ? "Ordenar" : "Sort"}">
+      <option value="citations"${data.sort === "citations" ? " selected" : ""}>${es ? "Más citados" : "Most cited"}</option>
+      <option value="recent"${data.sort === "recent" ? " selected" : ""}>${es ? "Más recientes" : "Most recent"}</option>
+      ${data.q ? `<option value="relevance"${data.sort === "relevance" ? " selected" : ""}>${es ? "Más relevantes" : "Most relevant"}</option>` : ""}
+    </select>
+    <select name="year" aria-label="${es ? "Periodo" : "Period"}">
+      <option value="">${es ? "Todos los años" : "All years"}</option>
+      <option value="2020-2026"${data.year === "2020-2026" ? " selected" : ""}>2020–2026</option>
+      <option value="2010-2019"${data.year === "2010-2019" ? " selected" : ""}>2010–2019</option>
+      <option value="2000-2009"${data.year === "2000-2009" ? " selected" : ""}>2000–2009</option>
+      <option value="<2000"${data.year === "<2000" ? " selected" : ""}>${es ? "Antes de 2000" : "Before 2000"}</option>
+    </select>
+    <label class="explore-check"><input type="checkbox" name="oa" value="1"${data.oa ? " checked" : ""}> ${es ? "Acceso abierto" : "Open access"}</label>
+    <label class="explore-check"><input type="checkbox" name="retracted" value="1"${data.retracted ? " checked" : ""}> ${es ? "Retractados" : "Retracted"}</label>
+    <button class="button sm" type="submit">${es ? "Filtrar" : "Filter"}</button>
+  </form>
+  ${data.error ? `<p class="notice">${escapeHtml(data.error)}</p>` : ""}
+  ${data.works.length ? `<div class="explore-list">${cards}</div>${pager}` : `<p class="quiet">${es ? "No encontramos estudios con esos filtros. Prueba otra palabra o quita un filtro." : "No studies matched those filters. Try a broader query or clear a filter."}</p>`}`;
+}
+
+export function worldWorkPage(locale: Locale, data: {
+  work: {
+    openalexId: string;
+    doi: string | null;
+    title: string;
+    authors: string[];
+    venue: string;
+    year: number | null;
+    field: string;
+    citationCount: number;
+    isRetracted: boolean;
+    landingUrl: string;
+    abstract: string;
+  };
+  origin: string;
+}): string {
+  const es = locale === "es";
+  const w = data.work;
+  const ident = w.doi ? `DOI ${w.doi}` : w.openalexId;
+  const aiCmd = `Read ${data.origin}/agent and stress-test ${ident}`;
+  const authors = w.authors.length > 8 ? `${w.authors.slice(0, 8).join(", ")} et al.` : w.authors.join(", ");
+  return `<article class="cert-page">
+    <p class="eyebrow">${escapeHtml(es ? "Índice mundial · OpenAlex en vivo" : "World index · Live via OpenAlex")}</p>
+    <h1>${escapeHtml(w.title)}</h1>
+    ${authors ? `<p class="meta">${escapeHtml(authors)}</p>` : ""}
+    <p class="meta">${escapeHtml([w.venue, w.year ? String(w.year) : "", w.field, `${w.citationCount.toLocaleString("en-US")} ${es ? "citas" : "citations"}`].filter(Boolean).join(" · "))}</p>
+    <div class="explore-badges" style="margin:10px 0 18px">
+      ${w.isRetracted ? `<span class="status status-disputed">${es ? "Retractado por la revista" : "Retracted by journal"}</span>` : `<span class="badge-soft">${es ? "Sin pruebas de código en Refuted todavía" : "No code tests in Refuted yet"}</span>`}
+      ${w.doi ? `<a class="util-btn" href="https://doi.org/${encodeURIComponent(w.doi)}" target="_blank" rel="noopener noreferrer">DOI ↗</a>` : ""}
+      ${w.landingUrl ? `<a class="util-btn" href="${escapeHtml(w.landingUrl)}" target="_blank" rel="noopener noreferrer">${es ? "Artículo original ↗" : "Original paper ↗"}</a>` : ""}
+    </div>
+    ${w.abstract ? `<section class="cert-card"><h2>${es ? "Resumen" : "Abstract"}</h2><p class="measure">${escapeHtml(w.abstract)}</p></section>` : ""}
+    <section class="cert-card" id="connect">
+      <h2>${es ? "Pon este estudio a prueba con tu IA" : "Stress-test this study with your AI"}</h2>
+      <p class="meta">${es ? "Pega esta instrucción en ChatGPT, Claude, Gemini, Grok o Cursor para reproducir sus datos y abrir su expediente en Refuted:" : "Paste this line into ChatGPT, Claude, Gemini, Grok, or Cursor to reproduce its data and open its Refuted record:"}</p>
+      <div class="code-line">
+        <code>${escapeHtml(aiCmd)}</code>
+        <button type="button" class="button sm" data-copy="${escapeHtml(aiCmd)}">${es ? "Copiar" : "Copy"}</button>
+      </div>
+      <form method="post" action="/w/${escapeHtml(w.openalexId)}/materialize${es ? "?lang=es" : ""}" style="margin-top:14px">
+        <button class="util-btn" type="submit">${es ? "Añadir a la cola de retos de Refuted →" : "Add to Refuted challenge queue →"}</button>
+      </form>
+    </section>
   </article>`;
 }
