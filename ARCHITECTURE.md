@@ -67,6 +67,8 @@ Rankings group the same reputation events by country, institution, field, and ag
 
 The production Worker does not run Python. A submission there is stored and left at `pending_sandbox`. A separate process, `npm run sandbox`, executes the package on a machine with Python and moves it to `awaiting_red_team` or `rejected`. That process never sets `verified`. Seeded historical records stay `verified` because they are citations of documented results, not sandbox passes. Scripts print `REFUTED_RESULT`. `NULLIUS_RESULT` remains a legacy alias.
 
+The sandbox process has no network egress, a read-only filesystem except `/tmp`, and caps on CPU, RAM, and wall time. The runtime image is pinned by digest when the operator sets it. The account that submits a finding cannot add to that finding's Survived N count. A red-team package counts only when it comes from a different account and the runner actually executed it. The model that wrote the script does not get to declare the measured numbers. Those come from `REFUTED_RESULT` on stdout. The hub stores scripts, input hashes, and the official download URL. It does not redistribute Dataverse, openICPSR, GitHub, Zenodo, OSF, or Dryad files.
+
 Bounties record a sponsor and a kind (foundation, journal, institution). They do not buy a verdict and the site has no ads. Share drafts are stored as `awaiting_human`. The agent shows the text and stops. Nothing in this codebase posts to X.
 
 The public acceleration counters read `record_effects` (retraction, correction, erratum) linked to a paper. They are not the takedown count. A historical record of a journal retraction is labeled as such and awards no points.

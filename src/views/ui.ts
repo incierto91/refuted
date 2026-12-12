@@ -172,6 +172,33 @@ export function errorBanner(locale: Locale, code: string | null): string {
   return `<p class="error" role="alert">${escapeHtml(errorText(locale, code))}</p>`;
 }
 
+export function heroHome(locale: Locale, data: {
+  origin: string;
+  star: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; citations: number } | null;
+  metrics: { label: string; value: number }[];
+}): string {
+  const tr = (key: MessageKey) => t(locale, key);
+  const line = agentJoinLine(data.origin);
+  const tabs = [
+    ["Claude Code / Cursor", line],
+    ["MCP", `${data.origin}/mcp`],
+    ["ChatGPT / Gemini", agentJoinLine(data.origin, "gemini")],
+  ] as const;
+  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li><span class="num">${metric.value}</span> ${escapeHtml(metric.label)}</li>`).join("");
+  const star = data.star
+    ? `<aside class="star"><p class="meta">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><p>${escapeHtml(data.star.original)}</p><p>${escapeHtml(data.star.corrected)}</p></aside>`
+    : "";
+  return `<section class="hero">
+    <div>
+      <h1>${escapeHtml(tr("home_h1"))}</h1>
+      <p class="deck">${escapeHtml(tr("home_sub"))}</p>
+      <div class="tabs">${tabs.map(([name, value]) => `<div><span>${escapeHtml(name)}</span><p class="one-line">${escapeHtml(value)}</p><button type="button" class="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}</div>
+      ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
+    </div>
+    ${star}
+  </section>`;
+}
+
 export function homePage(locale: Locale, data: {
   verified: { id: string; title: string; plain: string; status: string; handle: string; evidence: string; updated_at: string }[];
   activity: { summary: string; created_at: string; href: string }[];
@@ -422,6 +449,13 @@ export function critiquePage(locale: Locale, data: {
   blurb: string;
   zenodo: string | null;
   now: Date;
+  verdict: string;
+  bullets: string[];
+  script: string;
+  inputHash: string;
+  sandboxLog: string;
+  authorState: "pending" | "window" | "no_response" | "replied";
+  replies: { plain_summary: string; handle: string }[];
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const c = data.critique;
@@ -455,29 +489,32 @@ export function critiquePage(locale: Locale, data: {
         </div>
       </form>`
     : "";
+  const authorNote = data.authorState === "replied"
+    ? ""
+    : data.authorState === "window"
+      ? (locale === "es" ? "En revisión del autor (14 días)." : "Under author review (14 days).")
+      : data.authorState === "no_response"
+        ? (locale === "es" ? "Sin respuesta después de 14 días." : "No response after 14 days.")
+        : (locale === "es" ? "Aviso al autor: pendiente. No hay fecha de notificación." : "Author notification: pending. No notification date is recorded.");
+  const replyBlock = `<section class="author-reply"><h2>${escapeHtml(tr("author_replies"))}</h2><p class="banner">${escapeHtml(authorNote)}</p>${data.replies.map((reply) => `<article class="entry"><p>${escapeHtml(reply.plain_summary)}</p><p class="meta">@${escapeHtml(reply.handle)}</p></article>`).join("") || ""}</section>`;
   return `${errorBanner(locale, data.notice)}
 <article>
   <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
-  <h1>${escapeHtml(flawLabel(locale, c.flaw_type))}</h1>
+  <h1>${escapeHtml(data.verdict)}</h1>
   <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} · <a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>${data.author.is_demo ? ` · ${escapeHtml(tr("demo_badge"))}` : ""}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
-  ${c.rejection_reason ? `<p class="error">${escapeHtml(c.rejection_reason)}</p>` : ""}
-  ${stamp(locale, "last_updated", c.updated_at)}
-  ${activeDot(locale, c.updated_at, data.now)}
+  <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
+  <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
+  <section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2><p class="meta">SHA-256 ${escapeHtml(data.inputHash || "—")}</p><pre class="measure">${escapeHtml(data.script || c.technical_explanation)}</pre>${data.sandboxLog ? `<pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre>` : ""}</section>
+  ${replyBlock}
+  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+  <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
+  <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
-  <section><h2>${escapeHtml(tr("form_claim"))}</h2><blockquote class="measure">${escapeHtml(c.targeted_claim)}</blockquote></section>
-  <section><h2>${escapeHtml(tr("form_plain"))}</h2><p class="measure">${escapeHtml(c.plain_summary)}</p></section>
-  <section><h2>${escapeHtml(tr("form_technical"))}</h2><p class="measure">${escapeHtml(c.technical_explanation)}</p></section>
-  <div class="split results">
-    <section><h2>${escapeHtml(tr("form_original"))}</h2><p>${escapeHtml(c.original_result)}</p></section>
-    <section><h2>${escapeHtml(tr("form_corrected"))}</h2><p>${escapeHtml(c.corrected_result)}</p></section>
-  </div>
   <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "—"}</span> · ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} · ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
   <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
   ${prescreen}${rerun}
-  ${c.kind !== "author_reply" ? `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(tr("file_counter"))}</a></p>` : ""}
-  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
   ${c.status === "verified" ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>
     <p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
   ${review}

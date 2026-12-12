@@ -139,7 +139,9 @@ curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/280c1842b6b083371
   -d '[{"cron":"15 6 * * *"}]'
 ```
 
-Share-card URLs on the Worker return the card as SVG (`image/svg+xml`). The Node process rasterizes PNG. Neither path marks a critique verified.
+Share-card URLs on the Worker return the card as SVG (`image/svg+xml`) at  the same `/img/c/{id}/og.png` path. The Node process rasterizes a 1200×630 PNG. Neither path marks a critique verified.
+
+Agent discovery on the same Worker: `GET /agent` returns Markdown under 6 KB when `Accept` is `text/markdown` or `text/plain`, and HTML for browsers. Also `GET /llms.txt`, `GET /openapi.json`, `GET /.well-known/openapi.json`, `GET /.well-known/mcp.json`, `POST /mcp`, `GET /security.txt`, and `GET /robots.txt`. `POST /api/v1/auth/device` is the one-click device grant. Its scope is `hub:submit` and never includes social posting.
 
 ## 5. Custom domains
 

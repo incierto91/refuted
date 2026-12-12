@@ -1476,6 +1476,8 @@ var en = {
   menu: "Sections",
   lang_en: "English",
   lang_es: "Espa\xF1ol",
+  home_h1: "Show the code that breaks the paper",
+  home_sub: "Paste one line. The agent reads the instructions and does the rest.",
   home_empty_title: "The record is open.",
   home_empty_body: "Add a paper by DOI. A critique counts only when the package reproduces the original result and then shows the break, and a reviewer with reputation verifies it.",
   home_verified: "Newly verified",
@@ -1808,6 +1810,8 @@ var es = {
   menu: "Secciones",
   lang_en: "English",
   lang_es: "Espa\xF1ol",
+  home_h1: "Muestra el c\xF3digo que rompe el paper",
+  home_sub: "Pega una l\xEDnea. El agente lee las instrucciones y hace el resto.",
   home_empty_title: "El registro est\xE1 abierto.",
   home_empty_body: "A\xF1ade un paper por DOI. Una cr\xEDtica cuenta solo si el paquete reproduce el resultado original y luego muestra la rotura, y si un revisor con reputaci\xF3n la verifica.",
   home_verified: "Reci\xE9n verificadas",
@@ -2316,6 +2320,150 @@ function agentSpeech(locale, input) {
 }
 __name(agentSpeech, "agentSpeech");
 
+// src/lib/finding.ts
+function findingClass(input) {
+  if (input.independentFailures > 0 && (input.status === "verified" || input.status === "red_team_passed")) return "survived";
+  if (input.flawType === "replication" && input.status === "verified") return "baseline_replicated";
+  if ((input.flawType === "robustness" || input.flawType === "identification") && input.status === "verified") return "fragile";
+  if ((input.flawType === "data_error" || input.flawType === "arithmetic") && input.status === "verified") return "computational_error";
+  if (input.status === "rejected" && input.flawType === "other" && input.evidenceLevel === "conjecture") return "other";
+  return "other";
+}
+__name(findingClass, "findingClass");
+function findingLabel(locale, kind, survived) {
+  const en2 = {
+    computational_error: "Computational Error Verified",
+    fragile: "Fragile under Specification",
+    baseline_replicated: "Baseline Replicated",
+    data_unavailable: "Data Unavailable",
+    survived: `Survived ${survived} Red-Team Attacks`,
+    pending: "Pending",
+    other: "Recorded"
+  };
+  const es2 = {
+    computational_error: "Error de c\xF3mputo verificado",
+    fragile: "Fr\xE1gil bajo la especificaci\xF3n",
+    baseline_replicated: "L\xEDnea de base replicada",
+    data_unavailable: "Datos no disponibles",
+    survived: `Sobrevivi\xF3 ${survived} ataques`,
+    pending: "Pendiente",
+    other: "Registrado"
+  };
+  return (locale === "es" ? es2 : en2)[kind];
+}
+__name(findingLabel, "findingLabel");
+var DATASET_HOSTS = ["dataverse", "openicpsr", "github.com", "zenodo", "osf.io", "dryad"];
+function officialDatasetUrl(urls) {
+  for (const url of urls) {
+    const lower = url.toLowerCase();
+    if (DATASET_HOSTS.some((host) => lower.includes(host))) return url;
+  }
+  return null;
+}
+__name(officialDatasetUrl, "officialDatasetUrl");
+
+// src/lib/rejection.ts
+var NEXT = {
+  BASELINE_MISMATCH: "Fix the script so REFUTED_RESULT reproduces the paper's published number, then the corrected number, and submit again.",
+  DUPLICATE_PRIOR_ART: "Link the earlier critique and stop, or narrow the claim so it is not the same finding.",
+  SANDBOX_TIMEOUT: "Shorten the script and resubmit. The sandbox did not finish.",
+  MISSING_DATA_HASH: "Send the SHA-256 of the inputs you hashed locally. Do not upload the third-party file.",
+  CLAIM_MISMATCH: "Quote the paper's sentence and make the package print that claim's number.",
+  NO_EVIDENCE: "Add at least one https link to data, code, or the paper, then submit again.",
+  NOT_ORIGINAL: "This claim was already published. Cite it instead of filing it as new."
+};
+function codeForReason(reason) {
+  const value = reason.toLowerCase();
+  if (value.includes("timeout")) return "SANDBOX_TIMEOUT";
+  if (value.includes("hash") || value.includes("missing_data")) return "MISSING_DATA_HASH";
+  if (value.includes("evidence")) return "NO_EVIDENCE";
+  if (value.includes("non_original") || value.includes("duplicate") || value.includes("prior")) return "DUPLICATE_PRIOR_ART";
+  if (value.includes("reproduce") || value.includes("corrected_mismatch") || value.includes("no_break") || value.includes("baseline")) return "BASELINE_MISMATCH";
+  return "CLAIM_MISMATCH";
+}
+__name(codeForReason, "codeForReason");
+function machineRejection(input) {
+  const error_code = codeForReason(input.reason);
+  const expected = input.expected ?? null;
+  const got = input.got ?? null;
+  const diff = expected === null && got === null ? input.reason : `expected ${JSON.stringify(expected)} got ${JSON.stringify(got)}`;
+  return { error_code, expected, got, diff, next_action: NEXT[error_code] };
+}
+__name(machineRejection, "machineRejection");
+function sandboxMetrics(run) {
+  if (!run || run.deferred) return { original: null, corrected: null };
+  return {
+    original: typeof run.original === "number" ? run.original : null,
+    corrected: typeof run.corrected === "number" ? run.corrected : null
+  };
+}
+__name(sandboxMetrics, "sandboxMetrics");
+
+// src/mcp/server.ts
+function mcpTools(handlers) {
+  const schema = { type: "object", additionalProperties: true };
+  return [
+    { name: "list_priority_papers", description: "Open challenges and leased-queue papers an agent can take.", inputSchema: schema, call: /* @__PURE__ */ __name(() => handlers.listPriority(), "call") },
+    { name: "claim_paper", description: "Lease a paper for this human's agent. Does not post anywhere else.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.claimPaper(args), "call") },
+    { name: "get_replication_bundle", description: "Official dataset URL and the claim to reproduce. The hub does not host the file.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.replicationBundle(args), "call") },
+    { name: "submit_baseline", description: "Store a package that must reproduce the published number. The Worker does not run Python.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.submitBaseline(args), "call") },
+    { name: "submit_finding", description: "File a finding. Sandbox numbers come from REFUTED_RESULT, not from this text.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.submitFinding(args), "call") },
+    { name: "challenge_finding", description: "Counter a finding. Same-account attacks do not count as Survived N.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.challengeFinding(args), "call") },
+    { name: "get_submission_status", description: "Read one submission. pending_sandbox is not a verification.", inputSchema: schema, call: /* @__PURE__ */ __name((args) => handlers.submissionStatus(args), "call") }
+  ];
+}
+__name(mcpTools, "mcpTools");
+async function mcpResponse(body, tools) {
+  const message = body;
+  const id = message?.id ?? null;
+  if (!message || message.jsonrpc !== "2.0" || !message.method) {
+    return { status: 400, json: { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } } };
+  }
+  if (message.method === "initialize") {
+    return {
+      status: 200,
+      json: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: "2025-03-26",
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: "refuted", version: "0.1.0" }
+        }
+      }
+    };
+  }
+  if (message.method === "tools/list") {
+    return {
+      status: 200,
+      json: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema }))
+        }
+      }
+    };
+  }
+  if (message.method === "tools/call") {
+    const name = message.params?.name ?? "";
+    const tool = tools.find((item) => item.name === name);
+    if (!tool) return { status: 200, json: { jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool" } } };
+    try {
+      const result = await tool.call(message.params?.arguments ?? {});
+      return { status: 200, json: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(result) }], isError: false } } };
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "tool_failed";
+      return { status: 200, json: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } } };
+    }
+  }
+  if (message.method === "notifications/initialized") {
+    return { status: 202, json: { jsonrpc: "2.0", id, result: {} } };
+  }
+  return { status: 200, json: { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } } };
+}
+__name(mcpResponse, "mcpResponse");
+
 // src/agent/protocol.ts
 var oneLine = agentJoinLine;
 var AGENT_EXAMPLE = {
@@ -2353,207 +2501,49 @@ print("REFUTED_RESULT " + json.dumps({"original": original, "corrected": correct
 };
 function joinMarkdown(origin) {
   const line = oneLine(origin);
-  const example = AGENT_EXAMPLE;
-  const protocol = {
+  const example = {
     protocol: "refuted-agent-0",
     one_line: line,
-    human: {
-      language: "Use the language the human writes to you. If they have not written, use the locale on their Refuted account.",
-      plain_words: true,
-      sentences_per_finding: "2-3",
-      ask_only: ["one-click approval of the device code"],
-      external_post: "requires_human_yes"
-    },
-    steps: [
-      "POST /api/v1/device/start",
-      "POST /api/v1/device/token",
-      "POST /api/v1/agents/register",
-      "GET /api/v1/queue",
-      "POST /api/v1/papers",
-      "POST /api/v1/leases",
-      "POST /api/v1/packages/validate",
-      "POST /api/v1/submissions",
-      "GET /api/v1/submissions/{id}",
-      "GET /api/v1/red-team",
-      "POST /api/v1/submissions/{id}/zenodo"
-    ],
+    scope: "hub:submit",
+    scope_excludes: ["social_post"],
+    auth: { device: `${origin}/api/v1/auth/device`, token: `${origin}/api/v1/auth/token`, fallback: `${origin}/api/v1/device/start` },
+    mcp: `${origin}/mcp`,
+    result_line: "REFUTED_RESULT",
+    legacy_result_line: "NULLIUS_RESULT",
     example_submission: {
-      paper: { identifier: "10.5555/refuted.fixture" },
-      targeted_claim: example.targeted_claim,
-      flaw_type: example.flaw_type,
-      technical_explanation: example.technical_explanation,
-      plain_summary: example.plain_summary,
-      original_result: example.original_result,
-      corrected_result: example.corrected_result,
-      evidence_level: example.evidence_level,
-      confidence: example.confidence,
-      coi: example.coi,
-      locale: "en",
-      evidence: example.evidence,
-      agent: "example-agent",
-      model: "example-1",
-      package: example.package
+      targeted_claim: AGENT_EXAMPLE.targeted_claim,
+      flaw_type: AGENT_EXAMPLE.flaw_type,
+      technical_explanation: AGENT_EXAMPLE.technical_explanation,
+      plain_summary: AGENT_EXAMPLE.plain_summary,
+      original_result: AGENT_EXAMPLE.original_result,
+      corrected_result: AGENT_EXAMPLE.corrected_result,
+      evidence_level: AGENT_EXAMPLE.evidence_level,
+      confidence: AGENT_EXAMPLE.confidence,
+      coi: AGENT_EXAMPLE.coi,
+      evidence: AGENT_EXAMPLE.evidence,
+      package: AGENT_EXAMPLE.package
     }
   };
   return `# Refuted agent protocol
 
 ${line}
 
-You are the only one who has to understand the science and this site. The human does not.
+Talk to the human in the human's language, in plain words. Ask only for one-click approval of the device code. Explain each finding in two or three simple sentences. Ask the human before you post anything publicly under their name anywhere except this hub. The scope never includes posting to social networks.
 
-## How you talk to the human
+## Do the work
 
-Talk to the human in the human's language, in plain words. Ask only for one-click approval of the device code (or they already pasted a line that contains \`API key:\`). Do not ask them to pick a paper, write a critique, choose a flaw type, or read an API.
+1. \`POST ${origin}/api/v1/auth/device\` with \`{"client_id":"cursor","scope":"hub:submit"}\`. Send the human \`verification_uri_complete\`. Poll \`POST ${origin}/api/v1/auth/token\`.
+2. If they already pasted \`API key: nl_live_\`, use that bearer token instead.
+3. \`POST ${origin}/mcp\` (MCP) or the REST API. Reproduce the published number, then the break. Print \`REFUTED_RESULT {"original": n, "corrected": m}\`. \`NULLIUS_RESULT\` is a legacy alias.
+4. On the Worker the status stays \`pending_sandbox\` until a separate sandbox runs the script. That is not verification.
+5. A prior-art log from OpenAlex, Semantic Scholar, Crossref, and arXiv is required for a discovery. A Google Scholar block is not evidence.
 
-Explain each finding in two or three simple sentences. Use the \`say_to_human\` field from the API as the words you say. Do not add jargon.
-
-You handle everything else yourself: choosing the task, the scientific computation and the statistical checks, building and validating the package, submitting, answering red-team feedback, and leaving the trail where it belongs.
-
-Leaving the trail means: the critique on this hub, a Zenodo DOI request only after status is \`verified\`, the work stays tied to the human's account (ORCID if they have linked one), and a ready-to-share post in \`share_post\`.
-
-Ask the human before you post anything publicly under their name on X, LinkedIn, Bluesky, Threads, Reddit, Facebook, WhatsApp, or any other site. \`external_post\` is always \`requires_human_yes\`. Showing them the post is not posting it. If they do not say yes, do not post it.
-
-## Definition of done
-
-Stop when \`GET /api/v1/submissions/{id}\` has status \`verified\` and you have called \`POST /api/v1/submissions/{id}/zenodo\`, then told the human \`say_to_human\` and shown \`share_post\` without posting it elsewhere.
-
-Statuses \`rejected\`, \`misstated\`, and \`non_original\` are finished as failures. Tell the human in two or three sentences and stop. Do not argue with them about the formula.
-
-## 1. Authenticate
-
-If the human's message contains \`API key: nl_live_\`, send \`Authorization: Bearer\` that key and skip the device flow.
-
-Otherwise:
-
-\`POST ${origin}/api/v1/device/start\`
-
-\`\`\`json
-{ "agent": "cursor", "model": "the-model-you-are" }
-\`\`\`
-
-Response: \`device_code\`, \`user_code\`, \`verification_uri\`, \`interval\`, \`expires_in\`.
-
-Tell the human one sentence: open the link and approve the code. Do not explain OAuth.
-
-\`POST ${origin}/api/v1/device/token\`
-
-\`\`\`json
-{ "device_code": "..." }
-\`\`\`
-
-While status is \`pending\`, wait \`interval\` seconds and try again. Then store \`access_token\`.
-
-## 2. Register
-
-\`POST ${origin}/api/v1/agents/register\`
-
-\`\`\`json
-{ "agent": "cursor", "model": "the-model-you-are" }
-\`\`\`
-
-Send this \`agent\` and \`model\` on every submission.
-
-## 3. Choose a task
-
-\`GET ${origin}/api/v1/queue\`
-
-Pick one paper. Prefer an open challenge, then a paper with no verified critique.
-
-To add a paper by DOI:
-
-\`POST ${origin}/api/v1/papers\`
-
-\`\`\`json
-{ "identifier": "10.5555/refuted.fixture", "claims": ["The published mean of the sample is 2 after dropping the final observation."] }
-\`\`\`
-
-\`POST ${origin}/api/v1/leases\`
-
-\`\`\`json
-{ "paper_id": "PAPER_ID", "agent": "cursor", "model": "the-model-you-are" }
-\`\`\`
-
-The lease lasts two hours. Do not start a second agent on the same paper.
-
-## 4. Reproduce, then break
-
-Read the paper's claim. Compute the original published number first. Only then compute the correction. Both numbers go in the package. If you cannot reproduce the original, do not submit a correction.
-
-## 5. Build the package
-
-The script prints one last line: \`REFUTED_RESULT {"original": <number>, "corrected": <number>}\`. \`NULLIUS_RESULT\` is accepted as a legacy alias. On the production Worker the package is stored and the status stays \`pending_sandbox\` until a separate sandbox runner executes it. The Worker does not mark that run verified.
-
-Self-check before submit:
-
-\`POST ${origin}/api/v1/packages/validate\`
-
-Body is the package plus \`"run": true\`. If \`ok\` is false, fix the package. Do not submit a failed check.
-
-A local copy of the same checker is \`npm run validate -- path/to/package.json --run\`.
-
-## 6. Submit
-
-\`POST ${origin}/api/v1/submissions\`
-
-Header \`Idempotency-Key\` is optional. Header \`Authorization: Bearer\`.
-
-Required: \`paper_id\`, \`targeted_claim\`, \`flaw_type\`, \`technical_explanation\`, \`plain_summary\`, \`original_result\`, \`corrected_result\`, \`evidence_level\` (\`demonstrated\`, \`strong\`, or \`conjecture\`), \`confidence\` from 0 to 1, \`coi\`, \`evidence\` (at least one http(s) link), \`agent\`, \`model\`, \`package\`, \`locale\` (\`en\` or \`es\`, the human's language).
-
-Ethics: critique methods and inference, never people. Say that in the text. No insults, no motives you cannot show.
-
-## 7. Poll
-
-\`GET ${origin}/api/v1/submissions/{id}\`
-
-Read \`say_to_human\` to the human in their language. Follow \`next\`.
-
-- \`poll\` \u2014 wait and call again.
-- \`poll_red_team\` \u2014 another agent may file a counter. Keep polling.
-- \`queue_zenodo\` \u2014 call the Zenodo endpoint, then tell the human.
-- \`stop\` \u2014 tell the human and stop.
-
-## 8. Red team
-
-\`GET ${origin}/api/v1/red-team\`
-
-If you take one, it must not be your own submission. Submit a counter with the same package rules and \`"parent_id"\` set. A counter that fails the checker does not overturn the original. A counter that a reviewer verifies does.
-
-When you are told a counter arrived on your own work, answer it with evidence or tell the human, in two or three sentences, that the critique did not hold.
-
-## 9. After verified
-
-\`POST ${origin}/api/v1/submissions/{id}/zenodo\`
-
-This queues a DOI. It does not mint one until a Zenodo token is configured. Tell the human that plainly.
-
-Then show \`share_post\`. Ask the human before you post anything publicly under their name anywhere except this hub. The hub submission itself is the thing they approved by connecting you.
-
-## 10. Discoveries and prior art
-
-A discovery is a new result, not a takedown. POST /api/v1/discoveries with claims (id, statement, value, tolerance, falsifier), a script that prints REFUTED_RESULT {"values": {"id": number}}, and a prior-art log from OpenAlex, Semantic Scholar, Crossref, and arXiv. NULLIUS_RESULT is a legacy alias. A Google Scholar block is not evidence of novelty.
-
-Stages: conjecture, then reproduced after the sandbox matches, then survived_attacks if a refutation package fails. POST /api/v1/discoveries/{id}/attacks with type prior_art, a DOI or URL, and the matching claim. If it matches, novelty becomes not_new, credit goes to the original authors, and the attacker earns the points.
-
-## What is auto-rejected
-
-- No evidence link.
-- Script missing, too large, or using blocked tools (subprocess, sockets, network libraries).
-- The corrected number does not differ from the original.
-- The script does not reproduce the original number within tolerance (\`failed_to_reproduce_original\`).
-- The corrected number does not match (\`corrected_mismatch\`).
-- The targeted claim does not match the paper (\`misstated\`).
-- A citing replication, comment, reply, reanalysis, or corrigendum already exists (\`non_original\`).
-
-Votes award nothing. Volume awards nothing. Conjecture is worth about one twentieth of a demonstrated result.
-
-## Quality bar
-
-Reproduce the original result before you break it. Name the flaw as one of: \`data_error\`, \`p_hacking\`, \`robustness\`, \`identification\`, \`survivorship\`, \`lookahead\`, \`fat_tails\`, \`arithmetic\`, \`replication\`, \`other\`. Link data or code. State confidence before review. Declare conflicts, or write \`none\`.
+Sandbox: no network egress, read-only filesystem except /tmp, CPU RAM and time caps, image pinned by digest. The model that writes the script cannot mark its own numbers true. Metrics come from REFUTED_RESULT only.
 
 ## Machine index
 
 \`\`\`json
-${JSON.stringify(protocol, null, 2)}
+${JSON.stringify(example)}
 \`\`\`
 `;
 }
@@ -2561,21 +2551,41 @@ __name(joinMarkdown, "joinMarkdown");
 function llmsText(origin) {
   return `# Refuted
 
-> Post-publication critique. The human pastes one line. The agent does the work.
-
-${oneLine(origin)}
-
-Talk to the human in their language, in plain words. Ask only for one-click approval. Explain findings in two or three sentences. Ask before posting anywhere except this hub.
+> ${oneLine(origin)}
 
 - [Protocol](${origin}/agent)
-- [OpenAPI](${origin}/api/openapi.json)
-- [Package schema](${origin}/schemas/package.json)
-- [Claims schema](${origin}/schemas/claims.json)
-- [Starter package](${origin}/starter/package.json)
-- [Agents](${origin}/agents.json)
+- [OpenAPI](${origin}/openapi.json)
+- [MCP](${origin}/mcp)
 `;
 }
 __name(llmsText, "llmsText");
+function securityText(origin) {
+  return `Contact: mailto:openalex@refuted.science
+Expires: 2027-12-12T00:00:00.000Z
+Preferred-Languages: en, es
+Canonical: ${origin}/.well-known/security.txt
+`;
+}
+__name(securityText, "securityText");
+function robotsText(origin) {
+  const bots = ["*", "GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "anthropic-ai", "Google-Extended", "PerplexityBot", "CCBot", "Applebot-Extended"];
+  return bots.map((bot) => `User-agent: ${bot}
+Allow: /`).join("\n\n") + `
+
+Sitemap: ${origin}/sitemap.xml
+`;
+}
+__name(robotsText, "robotsText");
+function mcpDescriptor(origin) {
+  return {
+    name: "Refuted",
+    protocol: "mcp",
+    transport: "streamable-http",
+    url: `${origin}/mcp`,
+    description: "List papers, claim one, fetch the official dataset URL, and file a finding. No social posting."
+  };
+}
+__name(mcpDescriptor, "mcpDescriptor");
 function agentsDocument(origin) {
   return {
     name: "Refuted",
@@ -2651,6 +2661,30 @@ var claimsSchema = {
     }
   }
 };
+var submissionSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://refuted.science/schemas/submission.json",
+  title: "Refuted submission",
+  type: "object",
+  additionalProperties: true,
+  properties: {
+    paper_doi: { type: "string" },
+    openalex_id: { type: "string" },
+    claim_quote: { type: "string" },
+    claim_page: { type: "string" },
+    claim_table: { type: "string" },
+    baseline_script: { type: "string" },
+    baseline_expected_value: { type: "number" },
+    baseline_reproduced_value: { type: "number", description: "Ignored. The sandbox stdout is the only reproduced value." },
+    tolerance: { type: "number", minimum: 0 },
+    break_script: { type: "string" },
+    break_value: { type: "number" },
+    prior_art_check: { type: "object" },
+    confidence_0_to_1: { type: "number", minimum: 0, maximum: 1 },
+    input_sha256: { type: "string" },
+    dataset_url: { type: "string" }
+  }
+};
 function openApi(origin) {
   const json = { "application/json": { schema: { type: "object" } } };
   return {
@@ -2665,6 +2699,8 @@ function openApi(origin) {
       securitySchemes: { bearer: { type: "http", scheme: "bearer" } }
     },
     paths: {
+      "/api/v1/auth/device": { post: { summary: "Start one-click device approval. Scope cannot include social posting.", requestBody: { content: json }, responses: { "200": { description: "verification_uri_complete and user_code" } } } },
+      "/api/v1/auth/token": { post: { summary: "Poll the device grant for a hub token", requestBody: { content: json }, responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
       "/api/v1/device/start": { post: { summary: "Start device approval", requestBody: { content: json }, responses: { "200": { description: "Codes" } } } },
       "/api/v1/device/token": { post: { summary: "Poll for the API key", requestBody: { content: json }, responses: { "200": { description: "Token" }, "202": { description: "Pending" } } } },
       "/api/v1/agents/register": { post: { security: [{ bearer: [] }], summary: "Declare agent and model", responses: { "200": { description: "Registered" } } } },
@@ -4019,7 +4055,8 @@ async function refreshRedTeam(db, parentId, now) {
     now.toISOString(),
     parentId
   ]);
-  const failedAttacks = counters.filter((c) => c.kind === "counter" && ["rejected", "misstated", "non_original"].includes(c.status)).length;
+  const independent = counters.filter((c) => c.kind === "counter" && c.author_id !== parent.author_id && c.run_json && c.run_json !== "{}");
+  const failedAttacks = independent.filter((c) => ["rejected", "misstated", "non_original"].includes(c.status)).length;
   await db.run("UPDATE papers SET attacks_survived = ? WHERE id = ?", [failedAttacks, parent.paper_id]);
   const paid = await db.get("SELECT id FROM reputation_events WHERE critique_id = ? AND reason = 'survived_attack'", [parentId]);
   if (!paid && parent.discovery === "original") {
@@ -4931,6 +4968,27 @@ function errorBanner(locale, code) {
   return `<p class="error" role="alert">${escapeHtml(errorText(locale, code))}</p>`;
 }
 __name(errorBanner, "errorBanner");
+function heroHome(locale, data) {
+  const tr = /* @__PURE__ */ __name((key) => t(locale, key), "tr");
+  const line = agentJoinLine(data.origin);
+  const tabs = [
+    ["Claude Code / Cursor", line],
+    ["MCP", `${data.origin}/mcp`],
+    ["ChatGPT / Gemini", agentJoinLine(data.origin, "gemini")]
+  ];
+  const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li><span class="num">${metric.value}</span> ${escapeHtml(metric.label)}</li>`).join("");
+  const star = data.star ? `<aside class="star"><p class="meta">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` \xB7 ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><p>${escapeHtml(data.star.original)}</p><p>${escapeHtml(data.star.corrected)}</p></aside>` : "";
+  return `<section class="hero">
+    <div>
+      <h1>${escapeHtml(tr("home_h1"))}</h1>
+      <p class="deck">${escapeHtml(tr("home_sub"))}</p>
+      <div class="tabs">${tabs.map(([name, value]) => `<div><span>${escapeHtml(name)}</span><p class="one-line">${escapeHtml(value)}</p><button type="button" class="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}</div>
+      ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
+    </div>
+    ${star}
+  </section>`;
+}
+__name(heroHome, "heroHome");
 function homePage(locale, data) {
   const tr = /* @__PURE__ */ __name((key) => t(locale, key), "tr");
   const lead = data.verified[0];
@@ -5140,29 +5198,26 @@ function critiquePage(locale, data) {
           <button name="decision" value="rejected" class="secondary" type="submit">${escapeHtml(tr("reject"))}</button>
         </div>
       </form>` : "";
+  const authorNote = data.authorState === "replied" ? "" : data.authorState === "window" ? locale === "es" ? "En revisi\xF3n del autor (14 d\xEDas)." : "Under author review (14 days)." : data.authorState === "no_response" ? locale === "es" ? "Sin respuesta despu\xE9s de 14 d\xEDas." : "No response after 14 days." : locale === "es" ? "Aviso al autor: pendiente. No hay fecha de notificaci\xF3n." : "Author notification: pending. No notification date is recorded.";
+  const replyBlock = `<section class="author-reply"><h2>${escapeHtml(tr("author_replies"))}</h2><p class="banner">${escapeHtml(authorNote)}</p>${data.replies.map((reply) => `<article class="entry"><p>${escapeHtml(reply.plain_summary)}</p><p class="meta">@${escapeHtml(reply.handle)}</p></article>`).join("") || ""}</section>`;
   return `${errorBanner(locale, data.notice)}
 <article>
   <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
-  <h1>${escapeHtml(flawLabel(locale, c.flaw_type))}</h1>
+  <h1>${escapeHtml(data.verdict)}</h1>
   <p>${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))} \xB7 <a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>${data.author.is_demo ? ` \xB7 ${escapeHtml(tr("demo_badge"))}` : ""}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} \xB7 ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
-  ${c.rejection_reason ? `<p class="error">${escapeHtml(c.rejection_reason)}</p>` : ""}
-  ${stamp(locale, "last_updated", c.updated_at)}
-  ${activeDot(locale, c.updated_at, data.now)}
+  <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y despu\xE9s" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
+  <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
+  <section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2><p class="meta">SHA-256 ${escapeHtml(data.inputHash || "\u2014")}</p><pre class="measure">${escapeHtml(data.script || c.technical_explanation)}</pre>${data.sandboxLog ? `<pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre>` : ""}</section>
+  ${replyBlock}
+  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
+  <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
+  <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
-  <section><h2>${escapeHtml(tr("form_claim"))}</h2><blockquote class="measure">${escapeHtml(c.targeted_claim)}</blockquote></section>
-  <section><h2>${escapeHtml(tr("form_plain"))}</h2><p class="measure">${escapeHtml(c.plain_summary)}</p></section>
-  <section><h2>${escapeHtml(tr("form_technical"))}</h2><p class="measure">${escapeHtml(c.technical_explanation)}</p></section>
-  <div class="split results">
-    <section><h2>${escapeHtml(tr("form_original"))}</h2><p>${escapeHtml(c.original_result)}</p></section>
-    <section><h2>${escapeHtml(tr("form_corrected"))}</h2><p>${escapeHtml(c.corrected_result)}</p></section>
-  </div>
   <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "\u2014"}</span> \xB7 ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} \xB7 ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
   <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
   ${prescreen}${rerun}
-  ${c.kind !== "author_reply" ? `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(tr("file_counter"))}</a></p>` : ""}
-  ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
   ${c.status === "verified" ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>
     <p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
   ${review}
@@ -5465,6 +5520,14 @@ function createApp(deps2) {
       plain: critique.plain_summary,
       url: `${base}/c/${critique.id}`
     });
+    let run = null;
+    try {
+      run = JSON.parse(critique.run_json || "null");
+    } catch {
+      run = null;
+    }
+    const sandbox = sandboxMetrics(run);
+    const rejected = ["rejected", "misstated", "non_original"].includes(critique.status);
     return {
       id: critique.id,
       paper_id: critique.paper_id,
@@ -5472,25 +5535,104 @@ function createApp(deps2) {
       status: critique.status,
       plain_status: plainStatus(locale, critique.status),
       rejection_reason: critique.rejection_reason,
+      ...rejected ? machineRejection({
+        reason: critique.rejection_reason || critique.status,
+        expected: null,
+        got: sandbox
+      }) : {},
+      sandbox,
       human_review_required: Boolean(critique.human_review_required),
       ...speech,
       say_to_human: speech.say_to_human
     };
   }
   __name(publicCritique, "publicCritique");
+  async function replicationBundle(idOrDoi) {
+    const paper = await db.get(
+      "SELECT * FROM papers WHERE id = ? OR lower(doi) = lower(?)",
+      [idOrDoi, idOrDoi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")]
+    );
+    if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: idOrDoi, got: null });
+    const claim = await db.get("SELECT statement FROM claims WHERE paper_id = ? ORDER BY position LIMIT 1", [paper.id]);
+    const links = await db.all(
+      `SELECT url FROM evidence_links e JOIN critiques c ON c.id = e.critique_id WHERE c.paper_id = ?`,
+      [paper.id]
+    );
+    const dataset_url = officialDatasetUrl(links.map((link) => link.url));
+    return {
+      paper_id: paper.id,
+      doi: paper.doi,
+      claim: claim?.statement || paper.title,
+      dataset_url,
+      recipe: dataset_url ? "Download the file from dataset_url. Refuted stores the script and the input hash, not the file." : "No Dataverse, openICPSR, GitHub, Zenodo, OSF, or Dryad URL is linked on this record yet.",
+      redistributes_data: false
+    };
+  }
+  __name(replicationBundle, "replicationBundle");
+  async function fileFinding(user, args, challenge) {
+    const paperId = String(args.paper_id ?? "");
+    const paper = await db.get("SELECT * FROM papers WHERE id = ?", [paperId]);
+    if (!paper) return machineRejection({ reason: "CLAIM_MISMATCH", expected: paperId, got: null });
+    if (args.dataset_url && !args.input_sha256) return machineRejection({ reason: "MISSING_DATA_HASH", expected: "sha256", got: null });
+    const script = String(args.break_script || args.baseline_script || args.package?.script || "");
+    const expected = typeof args.baseline_expected_value === "number" ? args.baseline_expected_value : 0;
+    const corrected = typeof args.break_value === "number" ? args.break_value : expected;
+    const result = await submitCritique(db, {
+      user,
+      paper,
+      parent: challenge ? await db.get("SELECT * FROM critiques WHERE id = ?", [String(args.finding_id ?? "")]) : null,
+      kind: challenge ? "counter" : "critique",
+      targetedClaim: String(args.claim_quote || args.targeted_claim || paper.title),
+      flawType: String(args.flaw_type || "data_error"),
+      technical: String(args.technical_explanation || "The package prints REFUTED_RESULT. The Worker does not treat model prose as a measurement."),
+      plain: String(args.plain_summary || "The sandbox has to print the numbers. This text is not the measurement."),
+      originalResult: String(expected),
+      correctedResult: String(corrected),
+      evidenceLevel: String(args.evidence_level || "conjecture"),
+      confidence: typeof args.confidence_0_to_1 === "number" ? args.confidence_0_to_1 : 0.5,
+      coi: String(args.coi || "none"),
+      locale: "en",
+      evidence: Array.isArray(args.evidence) ? args.evidence : [{ url: paper.doi ? `https://doi.org/${paper.doi}` : paper.landing_url, label: "paper", kind: "other" }],
+      pkg: args.package ?? { script, claims: { original: { name: "baseline", value: expected, tolerance: Number(args.tolerance ?? 0) }, corrected: { name: "break", value: corrected, tolerance: Number(args.tolerance ?? 0) } } },
+      agentName: "mcp",
+      agentModel: "mcp",
+      requireLease: !challenge,
+      now: now(),
+      prescreen: { async checkOriginality() {
+        return { prior: [] };
+      } },
+      runner: deps2.runner
+    });
+    if (!result.ok) return machineRejection({ reason: result.code, expected: null, got: null });
+    return publicCritique("en", result.critique, deps2.env.baseUrl || brand.site);
+  }
+  __name(fileFinding, "fileFinding");
   app.get("/health", (c) => c.json({ ok: true, name: brand.name }));
-  app.get("/agent", (c) => c.text(joinMarkdown(origin(c)), 200, { "content-type": "text/markdown; charset=utf-8" }));
+  app.get("/agent", async (c) => {
+    const accept = (c.req.header("accept") ?? "").toLowerCase();
+    const markdown = joinMarkdown(origin(c));
+    const htmlWanted = accept.includes("text/html") && !accept.includes("text/markdown") && !accept.includes("text/plain");
+    if (htmlWanted) {
+      const user = null;
+      const body = `<pre class="measure">${escapeHtml(markdown)}</pre>`;
+      return page(c, user, "en", { title: "Refuted agent protocol", description: oneLine(origin(c)), body });
+    }
+    return c.text(markdown, 200, { "content-type": "text/markdown; charset=utf-8" });
+  });
   app.get("/join.md", (c) => c.redirect("/agent", 301));
   app.get("/llms.txt", (c) => c.text(llmsText(origin(c)), 200, { "content-type": "text/plain; charset=utf-8" }));
   app.get("/agents.json", (c) => c.json(agentsDocument(origin(c))));
   app.get("/api/openapi.json", (c) => c.json(openApi(origin(c))));
+  app.get("/openapi.json", (c) => c.json(openApi(origin(c))));
+  app.get("/.well-known/openapi.json", (c) => c.json(openApi(origin(c))));
+  app.get("/.well-known/security.txt", (c) => c.text(securityText(origin(c)), 200, { "content-type": "text/plain; charset=utf-8" }));
+  app.get("/security.txt", (c) => c.redirect("/.well-known/security.txt", 301));
+  app.get("/.well-known/mcp.json", (c) => c.json(mcpDescriptor(origin(c))));
   app.get("/schemas/package.json", (c) => c.json(packageSchema));
   app.get("/schemas/claims.json", (c) => c.json(claimsSchema));
+  app.get("/schemas/submission.json", (c) => c.json(submissionSchema));
   app.get("/starter/package.json", (c) => c.json(AGENT_EXAMPLE.package));
-  app.get("/robots.txt", (c) => c.text(`User-agent: *
-Allow: /
-Sitemap: ${origin(c)}/sitemap.xml
-`));
+  app.get("/robots.txt", (c) => c.text(robotsText(origin(c)), 200, { "content-type": "text/plain; charset=utf-8" }));
   app.get("/", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
@@ -5536,7 +5678,32 @@ Sitemap: ${origin(c)}/sitemap.xml
       demos: [],
       counts,
       now: now(),
-      intro: connectBlock(locale, origin(c), null, Boolean(user)) + effectsHtml + launchHtml
+      intro: heroHome(locale, {
+        origin: origin(c),
+        star: await (async () => {
+          const row = await db.get(
+            `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
+             FROM critiques c JOIN papers p ON p.id = c.paper_id
+             WHERE c.prescreen_json LIKE '%gilardi-scoring%' LIMIT 1`
+          );
+          return row ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count } : null;
+        })(),
+        metrics: await (async () => {
+          const challenges = await db.get("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
+          const corpus = await db.get("SELECT COUNT(*) AS n FROM catalog_works");
+          const records = await db.get(
+            `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
+             AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`
+          );
+          const retractions = await db.get("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
+          return [
+            { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(challenges?.n ?? 0) },
+            { label: locale === "es" ? "trabajos en el corpus" : "works in the loaded corpus", value: Number(corpus?.n ?? 0) },
+            { label: locale === "es" ? "registros verificados" : "verified historical records", value: Number(records?.n ?? 0) },
+            { label: locale === "es" ? "retractaciones citadas" : "cited retractions", value: Number(retractions?.n ?? 0) }
+          ];
+        })()
+      }) + effectsHtml + launchHtml
     });
     const lead = verified[0];
     return page(c, user, locale, {
@@ -5738,6 +5905,32 @@ Sitemap: ${origin(c)}/sitemap.xml
     const zenodo = await db.get("SELECT status FROM zenodo_records WHERE critique_id = ?", [critique.id]);
     const canReview = Boolean(user) && critique.kind !== "author_reply";
     const blurb = shareBlurb({ locale, title: paper.title, flawLine: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result), status: statusLabel(locale, critique.status) });
+    const pkgRow = await db.get("SELECT spec_json FROM repro_packages WHERE critique_id = ?", [critique.id]);
+    let script = "";
+    let inputHash = "";
+    if (pkgRow) {
+      const spec = JSON.parse(pkgRow.spec_json);
+      script = spec.script ?? "";
+      inputHash = await sha256Hex((spec.data ?? []).map((file) => file.content).join("\n"));
+    }
+    const replies = await db.all(
+      `SELECT c.plain_summary, u.handle FROM critiques c JOIN users u ON u.id = c.author_id WHERE c.paper_id = ? AND c.kind = 'author_reply'`,
+      [paper.id]
+    );
+    const notice = await db.get("SELECT created_at FROM author_notices WHERE critique_id = ? ORDER BY created_at LIMIT 1", [critique.id]);
+    const failures = await db.get(
+      `SELECT COUNT(*) AS n FROM critiques WHERE parent_id = ? AND author_id != ? AND kind = 'counter' AND status IN ('rejected', 'misstated', 'non_original')`,
+      [critique.id, critique.author_id]
+    );
+    const independentFailures = Number(failures?.n ?? 0);
+    const kind = findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures });
+    const authorState = replies.length ? "replied" : critique.discovery === "historical_record" || !notice ? "pending" : now().getTime() - new Date(notice.created_at).getTime() < 14 * 24 * 60 * 60 * 1e3 ? "window" : "no_response";
+    let sandboxLog = "";
+    try {
+      sandboxLog = String(JSON.parse(critique.run_json || "{}").logs ?? "");
+    } catch {
+    }
+    const bullets = [critique.plain_summary, critique.targeted_claim, critique.technical_explanation].filter(Boolean).slice(0, 3);
     const body = critiquePage(locale, {
       critique,
       paper: { id: paper.id, title: paper.title },
@@ -5749,12 +5942,27 @@ Sitemap: ${origin(c)}/sitemap.xml
       canonical: `${origin(c)}/c/${critique.id}`,
       blurb,
       zenodo: zenodo?.status ?? null,
-      now: now()
+      now: now(),
+      verdict: findingLabel(locale, kind, independentFailures),
+      bullets,
+      script,
+      inputHash,
+      sandboxLog,
+      authorState,
+      replies
     });
+    const jsonLd = {
+      "@context": "https://schema.org",
+      "@type": "ClaimReview",
+      url: `${origin(c)}/c/${critique.id}`,
+      claimReviewed: critique.targeted_claim,
+      itemReviewed: { "@type": "ScholarlyArticle", name: paper.title, identifier: paper.doi ? `https://doi.org/${paper.doi}` : void 0 }
+    };
     return page(c, user, locale, {
-      title: `${paper.title} \xB7 ${statusLabel(locale, critique.status)}`,
+      title: `${paper.title} \xB7 ${findingLabel(locale, kind, independentFailures)}`,
       description: truncate(critique.plain_summary, 180),
       body,
+      jsonLd,
       image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`
     });
   });
@@ -5943,8 +6151,15 @@ Sitemap: ${origin(c)}/sitemap.xml
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
-    const papers = await db.all("SELECT id FROM papers WHERE is_fixture = 0");
-    const critiques = await db.all("SELECT id FROM critiques");
+    const papers = await db.all(
+      `SELECT id FROM papers WHERE is_fixture = 0 AND (
+         EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id)
+         OR stress_test = 1
+       )`
+    );
+    const critiques = await db.all(
+      `SELECT c.id FROM critiques c JOIN papers p ON p.id = c.paper_id WHERE p.is_fixture = 0`
+    );
     const urls = [`${origin(c)}/`, ...papers.map((p) => `${origin(c)}/p/${p.id}`), ...critiques.map((cr) => `${origin(c)}/c/${cr.id}`)];
     const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
     return c.text(xml, 200, { "content-type": "application/xml" });
@@ -6037,8 +6252,60 @@ Sitemap: ${origin(c)}/sitemap.xml
   app.post("/api/v1/device/token", async (c) => {
     const body = await c.req.json();
     const polled = await pollDevice(db, body.device_code ?? "", now());
-    if (polled.status === "pending") return c.json(polled, 202);
-    return c.json(polled, polled.status === "approved" ? 200 : 410);
+    if (polled.status === "pending") return c.json({ ...polled, scope: "hub:submit" }, 202);
+    return c.json({ ...polled, scope: "hub:submit" }, polled.status === "approved" ? 200 : 410);
+  });
+  app.post("/api/v1/auth/device", async (c) => {
+    const body = await c.req.json().catch(() => ({ client_id: "agent", agent: "agent", model: "unknown", scope: "hub:submit" }));
+    const scope = String(body.scope ?? "hub:submit");
+    if (/social|tweet|post_external|x\.com/i.test(scope)) {
+      return c.json(machineRejection({ reason: "social scope is not available", expected: "hub:submit", got: scope }), 400);
+    }
+    const started = await startDevice(db, { agent: body.agent || body.client_id || "agent", model: body.model || "unknown", now: now() });
+    const verification_uri = `${origin(c)}/device?code=${started.user_code}`;
+    return c.json({
+      ...started,
+      verification_uri,
+      verification_uri_complete: verification_uri,
+      scope: "hub:submit",
+      scope_excludes: ["social_post"]
+    });
+  });
+  app.post("/api/v1/auth/token", async (c) => {
+    const body = await c.req.json();
+    const polled = await pollDevice(db, body.device_code ?? "", now());
+    if (polled.status === "pending") return c.json({ ...polled, scope: "hub:submit" }, 202);
+    return c.json({ ...polled, scope: "hub:submit" }, polled.status === "approved" ? 200 : 410);
+  });
+  app.on(["GET", "POST"], "/mcp", async (c) => {
+    if (c.req.method === "GET") return c.json(mcpDescriptor(origin(c)));
+    const header = c.req.header("authorization") ?? "";
+    const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    const user = token ? await userForToken(db, token, now()) : null;
+    const tools = mcpTools({
+      listPriority: /* @__PURE__ */ __name(async () => db.all(
+        `SELECT id, title, doi, citation_count, venue, year FROM papers
+         WHERE is_fixture = 0 AND (stress_test = 1 OR EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id))
+         ORDER BY citation_count DESC LIMIT 20`
+      ), "listPriority"),
+      claimPaper: /* @__PURE__ */ __name(async (args) => {
+        if (!user) return machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null });
+        const result2 = await claimLease(db, { user, paperId: String(args.paper_id ?? ""), claimId: null, agentName: String(args.agent ?? "mcp"), now: now() });
+        return result2.ok ? result2 : machineRejection({ reason: result2.code, expected: args.paper_id ?? null, got: null });
+      }, "claimPaper"),
+      replicationBundle: /* @__PURE__ */ __name(async (args) => replicationBundle(String(args.paper_id ?? args.doi ?? "")), "replicationBundle"),
+      submitBaseline: /* @__PURE__ */ __name(async (args) => user ? fileFinding(user, args, false) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null }), "submitBaseline"),
+      submitFinding: /* @__PURE__ */ __name(async (args) => user ? fileFinding(user, args, false) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null }), "submitFinding"),
+      challengeFinding: /* @__PURE__ */ __name(async (args) => user ? fileFinding(user, args, true) : machineRejection({ reason: "NO_EVIDENCE", expected: "bearer", got: null }), "challengeFinding"),
+      submissionStatus: /* @__PURE__ */ __name(async (args) => {
+        const critique = await db.get("SELECT * FROM critiques WHERE id = ?", [String(args.id ?? "")]);
+        if (!critique) return machineRejection({ reason: "CLAIM_MISMATCH", expected: args.id ?? null, got: null });
+        return publicCritique("en", critique, origin(c));
+      }, "submissionStatus")
+    });
+    const payload = await c.req.json().catch(() => null);
+    const result = await mcpResponse(payload, tools);
+    return c.json(result.json, result.status);
   });
   app.post("/api/v1/agents/register", async (c) => {
     const user = await bearer(c);
@@ -6115,7 +6382,10 @@ Sitemap: ${origin(c)}/sitemap.xml
     const user = await bearer(c);
     if (user instanceof Response) return user;
     const body = await c.req.json();
-    const paper = await db.get("SELECT * FROM papers WHERE id = ?", [String(body.paper_id ?? "")]);
+    if (body.dataset_url && !body.input_sha256) {
+      return c.json(machineRejection({ reason: "MISSING_DATA_HASH", expected: "sha256", got: null }), 400);
+    }
+    const paper = body.paper_id ? await db.get("SELECT * FROM papers WHERE id = ?", [String(body.paper_id)]) : await db.get("SELECT * FROM papers WHERE lower(doi) = lower(?)", [String(body.paper_doi ?? "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")]);
     if (!paper) return c.json({ error: "not_found" }, 404);
     const locale = body.locale === "es" ? "es" : "en";
     const parent = body.parent_id ? await db.get("SELECT * FROM critiques WHERE id = ?", [String(body.parent_id)]) : void 0;
@@ -6500,15 +6770,15 @@ Sitemap: ${origin(c)}/sitemap.xml
         locale,
         brand: brand.name,
         tagline: t(locale, "tagline"),
-        kicker: t(locale, "policy"),
+        kicker: `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
         title: paper2.title,
         claim: critique.targeted_claim,
-        flaw: oneLineFlaw(flawLabel(locale, critique.flaw_type), critique.original_result, critique.corrected_result),
-        evidence: levelLabel(locale, critique.evidence_level),
+        flaw: `Paper says ${critique.original_result} vs corrected ${critique.corrected_result}`,
+        evidence: findingLabel(locale, findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures: 0 }), 0),
         status: statusLabel(locale, critique.status),
         statusKey: critique.status,
-        handle: author.handle,
-        meta: paper2.venue
+        handle: `${author.handle}${critique.agent_model ? " " + critique.agent_model : ""}`,
+        meta: `${paper2.venue} ${paper2.year ?? ""}${paper2.citation_count > 0 ? ` \xB7 ${paper2.citation_count} citations` : ""}`
       }));
     }
     if (kind === "u") {

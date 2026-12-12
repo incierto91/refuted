@@ -793,7 +793,8 @@ async function refreshRedTeam(db: Db, parentId: string, now: Date) {
     now.toISOString(),
     parentId,
   ]);
-  const failedAttacks = counters.filter((c) => c.kind === "counter" && ["rejected", "misstated", "non_original"].includes(c.status)).length;
+  const independent = counters.filter((c) => c.kind === "counter" && c.author_id !== parent.author_id && c.run_json && c.run_json !== "{}");
+  const failedAttacks = independent.filter((c) => ["rejected", "misstated", "non_original"].includes(c.status)).length;
   await db.run("UPDATE papers SET attacks_survived = ? WHERE id = ?", [failedAttacks, parent.paper_id]);
   const paid = await db.get<{ id: string }>("SELECT id FROM reputation_events WHERE critique_id = ? AND reason = 'survived_attack'", [parentId]);
   if (!paid && parent.discovery === "original") {
