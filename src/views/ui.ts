@@ -348,7 +348,7 @@ export function paperPage(locale: Locale, data: {
   <header class="paper-head">
     <h1>${escapeHtml(data.paper.title)}</h1>
     <p class="meta">${authors}</p>
-    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} · <span class="num">${data.paper.citation_count}</span> ${escapeHtml(tr("citations"))} · ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` · ${escapeHtml(data.paper.field)}` : ""}</p>
+    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} · <span class="num">${data.paper.citation_count > 0 ? data.paper.citation_count : "n/a"}</span> ${escapeHtml(tr("citations"))} · ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` · ${escapeHtml(data.paper.field)}` : ""}</p>
     ${data.paper.doi ? `<p class="meta"><a href="https://doi.org/${escapeHtml(data.paper.doi)}">doi:${escapeHtml(data.paper.doi)}</a></p>` : ""}
     ${stamp(locale, "last_updated", data.paper.updated_at)}
     ${stamp(locale, "metadata_refreshed", data.paper.metadata_refreshed_at)}
@@ -485,6 +485,7 @@ export function critiquePage(locale: Locale, data: {
   inputHash: string;
   sandboxLog: string;
   showWork?: boolean;
+  showComparison?: boolean;
   authorState: "pending" | "window" | "no_response" | "replied";
   replies: { plain_summary: string; handle: string }[];
 }): string {
@@ -535,7 +536,7 @@ export function critiquePage(locale: Locale, data: {
   <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? escapeHtml(data.verdict) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} · ${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
-  <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
+  ${data.showComparison ? `<table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
   ${(() => {
     const a = firstNumber(c.original_result);
     const b = firstNumber(c.corrected_result);
@@ -545,7 +546,7 @@ export function critiquePage(locale: Locale, data: {
     const wb = Math.round((b / max) * 240);
     return `<svg class="chart" viewBox="0 0 320 72" role="img" aria-label="${escapeHtml(c.original_result)} / ${escapeHtml(c.corrected_result)}"><rect x="70" y="8" width="${wa}" height="18" fill="#6f2e2c"></rect><rect x="70" y="40" width="${wb}" height="18" fill="#1c4634"></rect><text x="0" y="22" font-size="12">${escapeHtml(locale === "es" ? "Publicado" : "Published")}</text><text x="0" y="54" font-size="12">${escapeHtml(locale === "es" ? "Corregido" : "Corrected")}</text></svg>`;
   })()}
-  ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}
+  ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}` : ""}
   <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
   ${data.showWork ? `<section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2>${data.inputHash ? `<p class="meta">SHA-256 ${escapeHtml(data.inputHash)}</p>` : ""}<pre class="measure"><code>${escapeHtml(data.script)}</code></pre><pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre><p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>` : ""}
   ${replyBlock}

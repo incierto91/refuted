@@ -18,6 +18,24 @@
   --serif: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color-scheme: dark;
 }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) {
+    --bg: #fff;
+    --sheet: #fff;
+    --ink: #0f1419;
+    --muted: #536471;
+    --rule: #eff3f4;
+    --card: #f7f9f9;
+    --hover: #f7f9f9;
+    --accent: #b86e00;
+    --accent-hover: #9a5b00;
+    --accent-soft: rgba(184, 110, 0, 0.12);
+    --oxblood: #b86e00;
+    --fragile: #6d28d9;
+    --brass: #536471;
+    color-scheme: light;
+  }
+}
 html[data-theme="light"] {
   --bg: #fff;
   --sheet: #fff;

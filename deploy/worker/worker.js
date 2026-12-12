@@ -2562,7 +2562,7 @@ function postCard(locale, post, now, origin) {
        <a class="act-attack" href="/p/${escapeHtml(post.paper_id)}/critique?parent=${escapeHtml(post.id)}"><span class="sr">${locale === "es" ? "Atacar" : "Attack"}</span>${ACT.attack}<span>${post.attacks}</span></a>
        <a class="act-quote" href="/c/${escapeHtml(post.id)}#quote"><span class="sr">${locale === "es" ? "Citar" : "Quote"}</span>${ACT.quote}<span>${post.quotes}</span></a>
        <a class="act-share" href="https://twitter.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
-  const embed = challenge ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p>` : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Despu\xE9s" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
+  const embed = challenge ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : ""}</p>` : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` \xB7 ${post.citation_count}` : post.citation_count === 0 ? " \xB7 n/a" : ""}</p>${finding === "retracted" || !post.original_result || !post.corrected_result ? "" : `<div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Despu\xE9s" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div>`}<p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
   return `<article class="post">
     <div class="avatar" aria-hidden="true">${escapeHtml(letter)}</div>
     <div>
@@ -5441,7 +5441,7 @@ function paperPage(locale, data) {
   <header class="paper-head">
     <h1>${escapeHtml(data.paper.title)}</h1>
     <p class="meta">${authors}</p>
-    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} \xB7 <span class="num">${data.paper.citation_count}</span> ${escapeHtml(tr("citations"))} \xB7 ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` \xB7 ${escapeHtml(data.paper.field)}` : ""}</p>
+    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} \xB7 <span class="num">${data.paper.citation_count > 0 ? data.paper.citation_count : "n/a"}</span> ${escapeHtml(tr("citations"))} \xB7 ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` \xB7 ${escapeHtml(data.paper.field)}` : ""}</p>
     ${data.paper.doi ? `<p class="meta"><a href="https://doi.org/${escapeHtml(data.paper.doi)}">doi:${escapeHtml(data.paper.doi)}</a></p>` : ""}
     ${stamp(locale, "last_updated", data.paper.updated_at)}
     ${stamp(locale, "metadata_refreshed", data.paper.metadata_refreshed_at)}
@@ -5588,7 +5588,7 @@ function critiquePage(locale, data) {
   <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? escapeHtml(data.verdict) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} \xB7 ${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} \xB7 ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
-  <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y despu\xE9s" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
+  ${data.showComparison ? `<table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y despu\xE9s" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
   ${(() => {
     const a = firstNumber(c.original_result);
     const b = firstNumber(c.corrected_result);
@@ -5601,7 +5601,7 @@ function critiquePage(locale, data) {
   ${(() => {
     const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`);
     return line ? `<p>${escapeHtml(line)}</p>` : "";
-  })()}
+  })()}` : ""}
   <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
   ${data.showWork ? `<section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2>${data.inputHash ? `<p class="meta">SHA-256 ${escapeHtml(data.inputHash)}</p>` : ""}<pre class="measure"><code>${escapeHtml(data.script)}</code></pre><pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre><p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>` : ""}
   ${replyBlock}
@@ -6238,14 +6238,21 @@ function createApp(deps2) {
   app.get("/auth/github", (c) => {
     if (!deps2.env.githubClientId) return c.redirect("/login");
     const redirect = deps2.env.githubRedirect || `${origin(c)}/auth/github/callback`;
+    const state = shortId(24);
+    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 600 });
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", deps2.env.githubClientId);
     url.searchParams.set("redirect_uri", redirect);
     url.searchParams.set("scope", "read:user");
+    url.searchParams.set("state", state);
     return c.redirect(url.toString());
   });
   app.get("/auth/github/callback", async (c) => {
     const code = c.req.query("code");
+    const state = c.req.query("state") ?? "";
+    const saved = getCookie(c, "nl_oauth_state") ?? "";
+    setCookie(c, "nl_oauth_state", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
+    if (!state || state !== saved) return c.redirect("/login?error=oauth_state");
     const redirect = deps2.env.githubRedirect || `${origin(c)}/auth/github/callback`;
     if (!code || !deps2.env.githubClientId || !deps2.env.githubClientSecret) return c.redirect("/login");
     const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
@@ -6358,7 +6365,7 @@ function createApp(deps2) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const paper = await db.get("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
-    if (!paper) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!paper) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     return page(c, user, locale, await paperView(c, user, locale, paper, c.req.query("notice") ?? null));
   });
   app.get("/p/:id/thread", async (c) => {
@@ -6418,7 +6425,7 @@ function createApp(deps2) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const critique = await db.get("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
-    if (!critique) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!critique) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const paper = await db.get("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
     const author = await db.get("SELECT * FROM users WHERE id = ?", [critique.author_id]);
     if (!paper || !author) return c.notFound();
@@ -6464,6 +6471,12 @@ function createApp(deps2) {
     }
     const bullets = [critique.plain_summary, critique.targeted_claim, critique.technical_explanation].filter(Boolean).slice(0, 3);
     const showWork = Boolean(script) && critique.discovery !== "historical_record" && !retractedRow && Boolean(sandboxLog);
+    const cited = kind === "historical" || kind === "retracted";
+    const pair = await db.get(
+      "SELECT COUNT(*) AS n FROM critiques WHERE original_result = ? AND corrected_result = ? AND original_result != ''",
+      [critique.original_result, critique.corrected_result]
+    );
+    const showComparison = Boolean(critique.original_result.trim() && critique.corrected_result.trim()) && (!cited || Number(pair?.n ?? 0) === 1);
     const body = critiquePage(locale, {
       critique,
       paper: { id: paper.id, title: paper.title },
@@ -6482,6 +6495,7 @@ function createApp(deps2) {
       inputHash,
       sandboxLog,
       showWork,
+      showComparison,
       authorState,
       replies
     });
@@ -6713,6 +6727,8 @@ function createApp(deps2) {
     await db.run("INSERT INTO digest_subscriptions (id, email, locale, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO NOTHING", [shortId(), email, locale, now().toISOString()]);
     return c.redirect("/digest?notice=saved");
   });
+  app.get("/explore", (c) => c.redirect("/search", 301));
+  app.get("/@:handle", (c) => c.redirect(`/u/${c.req.param("handle")}`, 301));
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
@@ -7526,7 +7542,8 @@ function createApp(deps2) {
     const size = cardSize("og");
     const bytes = await deps2.renderPng(svg, size.width);
     const body = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return new Response(body, { headers: { "content-type": deps2.imageContentType ?? "image/png", "cache-control": "public, max-age=600" } });
+    const etag = `"${await sha256Hex(new TextDecoder().decode(body.slice(0, 64)) + String(body.length))}"`;
+    return new Response(body, { headers: { "content-type": deps2.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag } });
   }
   __name(png, "png");
   async function takeRunSlot(user, pkg) {
@@ -7765,10 +7782,12 @@ function createApp(deps2) {
       [since]
     );
     const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const empty = !blocks && !agentHtml && !discovererHtml;
+    const emptyHtml = empty ? `<p class="empty">${locale === "es" ? "A\xFAn no hay corridas verificadas. El primer hallazgo verificado abre el tablero." : "No verified runs yet. The first verified finding opens the board."}</p><p><a href="/#timeline">${locale === "es" ? "Ver retos abiertos" : "See open challenges"}</a></p>` : "";
     return page(c, user, locale, {
       title: t(locale, "rankings_title"),
       description: t(locale, "leaderboard_note"),
-      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`)
+      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${emptyHtml}${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`)
     });
   });
   app.post("/papers/stress", async (c) => {
@@ -8072,6 +8091,9 @@ var MIGRATION_0009_SQL = "-- Idempotent. Safe on a database that already has sch
 // src/db/migration-0010.ts
 var MIGRATION_0010_SQL = "-- Idempotent. Reattribute publisher-cited retractions to the operator, then remove the demonstration contributor.\n-- No LIKE or GLOB patterns.\n\nINSERT INTO users (id, handle, display_name, affiliation, bio, role, is_demo, github, locale, created_at, updated_at)\nSELECT 'usr_incierto91', 'incierto91', 'Mauricio Montiel', '',\n  'Financial engineer. Records filed on this hub. X @incierto91. Operator curation of publisher-cited retractions.',\n  'member', 0, 'incierto91', 'en', '2026-12-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z'\nWHERE NOT EXISTS (SELECT 1 FROM users WHERE handle = 'incierto91');\n\nUPDATE users\nSET github = 'incierto91',\n    is_demo = 0,\n    display_name = 'Mauricio Montiel',\n    bio = 'Financial engineer. Records filed on this hub. X @incierto91. Operator curation of publisher-cited retractions.',\n    updated_at = '2026-12-12T00:00:00.000Z'\nWHERE handle = 'incierto91';\n\nUPDATE critiques\nSET author_id = (SELECT id FROM users WHERE handle = 'incierto91'),\n    agent_name = 'Grok Bot',\n    agent_model = ''\nWHERE id IN ('edt3p481', 'sc8xwftk', 'pbfrjpq2', 'nr8zsj4q', 'ec7nbpnw');\n\nUPDATE critiques\nSET plain_summary = REPLACE(plain_summary, 'demo.contributor', 'incierto91')\nWHERE instr(plain_summary, 'demo.contributor') > 0;\n\nUPDATE critiques\nSET technical_explanation = REPLACE(technical_explanation, 'demo.contributor', 'incierto91')\nWHERE instr(technical_explanation, 'demo.contributor') > 0;\n\nUPDATE activity\nSET summary_en = REPLACE(summary_en, 'demo.contributor', 'incierto91')\nWHERE instr(summary_en, 'demo.contributor') > 0;\n\nUPDATE activity\nSET summary_es = REPLACE(summary_es, 'demo.contributor', 'incierto91')\nWHERE instr(summary_es, 'demo.contributor') > 0;\n\nUPDATE activity\nSET actor_id = (SELECT id FROM users WHERE handle = 'incierto91')\nWHERE actor_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nUPDATE papers SET citation_count = 3566, updated_at = '2026-12-12T00:00:00.000Z'\nWHERE lower(doi) = lower('10.1016/S0140-6736(97)11096-0')\n   OR lower(doi) = lower('https://doi.org/10.1016/S0140-6736(97)11096-0');\n\nDELETE FROM author_notices\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM evidence_links\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM repro_packages\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM reviews\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n)\nOR reviewer_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM record_effects\nWHERE critique_id IN (\n  SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n);\n\nDELETE FROM predictions\nWHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n   OR critique_id IN (\n     SELECT id FROM critiques WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor')\n   );\n\nDELETE FROM critiques\nWHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM api_keys WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM device_grants WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM agent_registrations WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM leases WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM badges WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM reputation_events WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM follows WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM quotes WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM notifications WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM share_drafts WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM rate_events WHERE user_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM discovery_attacks WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\nDELETE FROM discoveries WHERE author_id IN (SELECT id FROM users WHERE handle = 'demo.contributor');\n\nDELETE FROM users WHERE handle = 'demo.contributor';\n";
 
+// src/db/migration-0011.ts
+var MIGRATION_0011_SQL = "-- Idempotent. Publisher retractions do not carry another paper's before/after numbers.\n-- No LIKE or GLOB patterns.\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = '',\n    plain_summary = REPLACE(\n      plain_summary,\n      'This demonstration account is not the people who found the problem.',\n      'This record cites the publisher. It is not a new measurement.'\n    )\nWHERE id IN ('edt3p481', 'sc8xwftk', 'pbfrjpq2', 'nr8zsj4q', 'ec7nbpnw');\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = ''\nWHERE id IN (\n  SELECT c.id FROM critiques c\n  JOIN critiques other\n    ON other.original_result = c.original_result\n   AND other.corrected_result = c.corrected_result\n   AND other.id != c.id\n  WHERE c.original_result != ''\n    AND EXISTS (\n      SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction'\n    )\n);\n";
+
 // src/lib/png-card.ts
 var WIDTH = 1200;
 var HEIGHT = 630;
@@ -8108,12 +8130,25 @@ function rect(pixels, x, y, w, h, color) {
   }
 }
 __name(rect, "rect");
+function textsOf(svg) {
+  return [...svg.matchAll(/>([^<]{2,120})</g)].map((match2) => match2[1].replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+}
+__name(textsOf, "textsOf");
 async function renderCardPng(label) {
   const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
   pixels.fill(0);
-  rect(pixels, 0, 0, WIDTH, 8, [255, 176, 32]);
-  rect(pixels, 80, 220, 280, 28, [231, 233, 234]);
-  rect(pixels, 80, 270, Math.min(900, 40 + Math.min(label.length, 80) * 8), 18, [113, 118, 123]);
+  rect(pixels, 0, 0, WIDTH, 12, [255, 176, 32]);
+  const lines = textsOf(label);
+  lines.forEach((line, row) => {
+    for (let i = 0; i < Math.min(line.length, 70); i++) {
+      const code = line.charCodeAt(i);
+      const x = 64 + i % 42 * 26;
+      const y = 80 + row * 64 + (i > 41 ? 28 : 0);
+      rect(pixels, x, y, 8 + code % 12, 22, [231, 233, 234]);
+      rect(pixels, x, y + 24, 4 + code % 7, 6, [255, 176, 32]);
+    }
+  });
+  if (!lines.length) rect(pixels, 80, 220, 280, 28, [231, 233, 234]);
   const raw2 = new Uint8Array((WIDTH * 3 + 1) * HEIGHT);
   for (let y = 0; y < HEIGHT; y++) {
     const row = y * (WIDTH * 3 + 1);
@@ -8156,7 +8191,8 @@ var MIGRATIONS = [
   { version: "0007", sql: MIGRATION_0007_SQL },
   { version: "0008", sql: MIGRATION_0008_SQL },
   { version: "0009", sql: MIGRATION_0009_SQL },
-  { version: "0010", sql: MIGRATION_0010_SQL }
+  { version: "0010", sql: MIGRATION_0010_SQL },
+  { version: "0011", sql: MIGRATION_0011_SQL }
 ];
 var ready = null;
 function contentTypeFor(pathname) {

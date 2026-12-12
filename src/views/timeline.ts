@@ -52,7 +52,7 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
        <a class="act-share" href="https://twitter.com/intent/tweet?text=${share}" rel="noopener noreferrer"><span class="sr">${locale === "es" ? "Compartir" : "Share"}</span>${ACT.share}<span>${post.replies}</span></a>`;
   const embed = challenge
     ? `<p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p>`
-    : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : ""}</p><div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div><p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
+    : `<a class="embed" href="/c/${escapeHtml(post.id)}"><p class="meta">${escapeHtml(post.venue)} ${post.year ?? ""}${post.citation_count > 0 ? ` · ${post.citation_count}` : post.citation_count === 0 ? " · n/a" : ""}</p>${finding === "retracted" || !post.original_result || !post.corrected_result ? "" : `<div class="pair"><p><span>${locale === "es" ? "Antes" : "Before"}</span>${escapeHtml(post.original_result)}</p><p><span>${locale === "es" ? "Después" : "After"}</span>${escapeHtml(post.corrected_result)}</p></div>`}<p class="verdict finding-${finding}">${escapeHtml(verdict)}</p></a>`;
   return `<article class="post">
     <div class="avatar" aria-hidden="true">${escapeHtml(letter)}</div>
     <div>

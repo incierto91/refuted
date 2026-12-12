@@ -9,6 +9,7 @@ import { MIGRATION_0007_SQL } from "./db/migration-0007";
 import { MIGRATION_0008_SQL } from "./db/migration-0008";
 import { MIGRATION_0009_SQL } from "./db/migration-0009";
 import { MIGRATION_0010_SQL } from "./db/migration-0010";
+import { MIGRATION_0011_SQL } from "./db/migration-0011";
 import { renderCardPng } from "./lib/png-card";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
 
@@ -18,6 +19,7 @@ const MIGRATIONS = [
   { version: "0008", sql: MIGRATION_0008_SQL },
   { version: "0009", sql: MIGRATION_0009_SQL },
   { version: "0010", sql: MIGRATION_0010_SQL },
+  { version: "0011", sql: MIGRATION_0011_SQL },
 ];
 
 type Env = {

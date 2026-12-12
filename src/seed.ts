@@ -188,14 +188,14 @@ for (const item of launch) {
         `INSERT INTO critiques (
           id, paper_id, author_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
           original_result, corrected_result, evidence_level, status, locale, coi_declaration, discovery, created_at, updated_at
-        ) VALUES (?, ?, ?, 'critique', ?, 'data_error', ?, ?, 'As published', 'Retracted by the journal', 'demonstrated', 'verified', 'en', 'none', 'historical_record', ?, ?)`,
+        ) VALUES (?, ?, ?, 'critique', ?, 'data_error', ?, ?, '', '', 'conjecture', 'verified', 'en', 'none', 'historical_record', ?, ?)`,
         [
           id,
           paperId,
           contributor.id,
           item.title,
           "The journal retracted this article. This record cites the retraction notice. It does not add a new numerical claim, it does not describe anyone's motives, and it awards no reputation.",
-          "The journal retracted this article. Read the retraction notice. This demonstration account is not the people who found the problem.",
+          "The journal retracted this article. Read the retraction notice. This record cites the publisher. It is not a new measurement.",
           ts,
           ts,
         ],

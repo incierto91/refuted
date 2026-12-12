@@ -1,20 +1,31 @@
 const params = new URLSearchParams(location.search);
 const requested = params.get("theme");
-const stored = requested === "light" || requested === "dark" ? requested : localStorage.getItem("refuted-theme");
+const saved = localStorage.getItem("refuted-theme");
+const systemLight = window.matchMedia("(prefers-color-scheme: light)").matches;
 const themeMeta = document.querySelector('meta[name="theme-color"]');
-function paint(theme) {
+function paint(theme, explicit) {
   if (theme === "light") document.documentElement.dataset.theme = "light";
+  else if (explicit) document.documentElement.dataset.theme = "dark";
   else delete document.documentElement.dataset.theme;
   if (themeMeta) themeMeta.setAttribute("content", theme === "light" ? "#B86E00" : "#FFB020");
   const toggle = document.querySelector("[data-theme-toggle]");
   if (toggle) toggle.textContent = theme === "light" ? toggle.getAttribute("data-dark") || "Dark" : toggle.getAttribute("data-light") || "Light";
 }
-if (stored === "light" || stored === "dark") paint(stored);
+const initial = requested === "light" || requested === "dark" ? requested : saved === "light" || saved === "dark" ? saved : systemLight ? "light" : "dark";
+paint(initial, requested === "light" || requested === "dark" || saved === "light" || saved === "dark");
+if (saved !== "light" && saved !== "dark" && requested !== "light" && requested !== "dark") {
+  window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) => {
+    if (localStorage.getItem("refuted-theme")) return;
+    paint(event.matches ? "light" : "dark", false);
+  });
+}
 const themeToggle = document.querySelector("[data-theme-toggle]");
 if (themeToggle) {
   themeToggle.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    paint(next);
+    const explicit = document.documentElement.dataset.theme;
+    const current = explicit === "light" || (!explicit && systemLight) ? "light" : "dark";
+    const next = current === "light" ? "dark" : "light";
+    paint(next, true);
     localStorage.setItem("refuted-theme", next);
   });
 }

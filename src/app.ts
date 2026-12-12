@@ -527,15 +527,22 @@ export function createApp(deps: Deps) {
   app.get("/auth/github", (c) => {
     if (!deps.env.githubClientId) return c.redirect("/login");
     const redirect = deps.env.githubRedirect || `${origin(c)}/auth/github/callback`;
+    const state = shortId(24);
+    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 600 });
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", deps.env.githubClientId);
     url.searchParams.set("redirect_uri", redirect);
     url.searchParams.set("scope", "read:user");
+    url.searchParams.set("state", state);
     return c.redirect(url.toString());
   });
 
   app.get("/auth/github/callback", async (c) => {
     const code = c.req.query("code");
+    const state = c.req.query("state") ?? "";
+    const saved = getCookie(c, "nl_oauth_state") ?? "";
+    setCookie(c, "nl_oauth_state", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
+    if (!state || state !== saved) return c.redirect("/login?error=oauth_state");
     const redirect = deps.env.githubRedirect || `${origin(c)}/auth/github/callback`;
     if (!code || !deps.env.githubClientId || !deps.env.githubClientSecret) return c.redirect("/login");
     const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
@@ -658,7 +665,7 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [c.req.param("id") ?? ""]);
-    if (!paper) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!paper) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     return page(c, user, locale, await paperView(c, user, locale, paper, c.req.query("notice") ?? null));
   });
 
@@ -728,7 +735,7 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [c.req.param("id")]);
-    if (!critique) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale) });
+    if (!critique) return page(c, user, locale, { title: t(locale, "not_found"), description: "", body: notFoundPage(locale), status: 404 });
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]);
     const author = await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]);
     if (!paper || !author) return c.notFound();
@@ -781,6 +788,12 @@ export function createApp(deps: Deps) {
     } catch { /* ignore */ }
     const bullets = [critique.plain_summary, critique.targeted_claim, critique.technical_explanation].filter(Boolean).slice(0, 3);
     const showWork = Boolean(script) && critique.discovery !== "historical_record" && !retractedRow && Boolean(sandboxLog);
+    const cited = kind === "historical" || kind === "retracted";
+    const pair = await db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM critiques WHERE original_result = ? AND corrected_result = ? AND original_result != ''",
+      [critique.original_result, critique.corrected_result],
+    );
+    const showComparison = Boolean(critique.original_result.trim() && critique.corrected_result.trim()) && (!cited || Number(pair?.n ?? 0) === 1);
     const body = critiquePage(locale, {
       critique,
       paper: { id: paper.id, title: paper.title },
@@ -799,6 +812,7 @@ export function createApp(deps: Deps) {
       inputHash,
       sandboxLog,
       showWork,
+      showComparison,
       authorState,
       replies,
     });
@@ -1046,6 +1060,8 @@ export function createApp(deps: Deps) {
     return c.redirect("/digest?notice=saved");
   });
 
+  app.get("/explore", (c) => c.redirect("/search", 301));
+  app.get("/@:handle", (c) => c.redirect(`/u/${c.req.param("handle")}`, 301));
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
@@ -1902,7 +1918,8 @@ export function createApp(deps: Deps) {
     const size = cardSize("og");
     const bytes = await deps.renderPng(svg, size.width);
     const body = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return new Response(body, { headers: { "content-type": deps.imageContentType ?? "image/png", "cache-control": "public, max-age=600" } });
+    const etag = `"${await sha256Hex(new TextDecoder().decode(body.slice(0, 64)) + String(body.length))}"`;
+    return new Response(body, { headers: { "content-type": deps.imageContentType ?? "image/png", "cache-control": "public, max-age=600", etag } });
   }
 
   async function takeRunSlot(user: UserRow, pkg: { script: string; data: { content: string }[] }): Promise<{ ok: true; key: string; cached: Awaited<ReturnType<ReproRunner["run"]>> | null } | { ok: false }> {
@@ -2152,10 +2169,14 @@ export function createApp(deps: Deps) {
       [since],
     );
     const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
+    const empty = !blocks && !agentHtml && !discovererHtml;
+    const emptyHtml = empty
+      ? `<p class="empty">${locale === "es" ? "Aún no hay corridas verificadas. El primer hallazgo verificado abre el tablero." : "No verified runs yet. The first verified finding opens the board."}</p><p><a href="/#timeline">${locale === "es" ? "Ver retos abiertos" : "See open challenges"}</a></p>`
+      : "";
     return page(c, user, locale, {
       title: t(locale, "rankings_title"),
       description: t(locale, "leaderboard_note"),
-      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
+      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${emptyHtml}${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
     });
   });
 
