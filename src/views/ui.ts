@@ -264,28 +264,28 @@ export function heroHome(locale: Locale, data: {
   const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
 
   const lead = data.leadStory;
-  const heroLeft = lead
-    ? `<div>
-        <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${escapeHtml(lead.classBadge)}</span>
-        <h1 class="hero-title">${escapeHtml(lead.question)}</h1>
-        <p class="hero-deck">${escapeHtml(lead.summary)}</p>
-        <p class="meta" style="margin:10px 0 16px">${escapeHtml(lead.statusLabel)}</p>
-        <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap">
+  const leadCard = lead
+    ? `<div class="cert-card" style="margin:18px 0 0;padding:16px 18px">
+        <p class="cert-eyebrow" style="margin:0 0 6px">${es ? "Ejemplo en vivo · " : "Live example · "}${escapeHtml(lead.classBadge)}</p>
+        <h2 style="margin:0 0 6px;font-size:1.15rem"><a href="/c/${escapeHtml(lead.id)}">${escapeHtml(lead.question)}</a></h2>
+        <p class="meta" style="margin:0 0 12px;color:var(--ink)">${escapeHtml(lead.summary)}</p>
+        <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <a class="button sm" href="/c/${escapeHtml(lead.id)}">${es ? "Ver cómo se probó →" : "See how it was tested →"}</a>
           <a class="util-btn" href="#connect">${es ? "Retarlo con mi IA" : "Challenge with my AI"}</a>
         </div>
-        <p class="meta" style="margin:14px 0 0">${es ? `${openCount} estudios famosos abiertos a prueba hoy · 100% código reproducible` : `${openCount} famous studies open to test today · 100% reproducible code`} · <a href="#timeline">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
       </div>`
-    : `<div>
-        <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${es ? `${openCount} estudios abiertos a prueba` : `${openCount} studies open to test`}</span>
-        <h1 class="hero-title">${escapeHtml(tr("home_h1"))}</h1>
-        <p class="hero-deck">${es ? "Ponemos a prueba estudios científicos famosos con código abierto. Si algo se rompe, se muestra; si aguanta, gana confianza por ahora." : "We put famous scientific studies to the test with open code. If something breaks, we show it; if it holds up, it earns trust for now."}</p>
-        <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-          <a class="button sm" href="#mission">${es ? "Explorar retos abiertos →" : "Explore open challenges →"}</a>
-          <a class="util-btn" href="#connect">${es ? "Probar con mi IA" : "Test with my AI"}</a>
-        </div>
-        <p class="meta" style="margin:14px 0 0"><a href="#timeline">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
+    : `<div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+        <a class="button sm" href="#mission">${es ? "Explorar retos abiertos →" : "Explore open challenges →"}</a>
+        <a class="util-btn" href="#connect">${es ? "Probar con mi IA" : "Test with my AI"}</a>
       </div>`;
+
+  const heroLeft = `<div>
+      <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${es ? `${openCount} estudios famosos abiertos a prueba · 100% código reproducible` : `${openCount} famous studies open to test · 100% reproducible code`}</span>
+      <h1 class="hero-title">${escapeHtml(tr("home_h1"))}</h1>
+      <p class="hero-deck">${es ? "Ponemos a prueba estudios científicos famosos con código abierto. Si algo falla, se muestra; si aguanta, gana confianza por ahora." : "We put famous scientific studies to the test with open code. If something breaks, we show it; if it holds up, it earns trust for now."}</p>
+      ${leadCard}
+      <p class="meta" style="margin:12px 0 0"><a href="#timeline" style="white-space:nowrap">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
+    </div>`;
 
   // Panel 1: Open challenges (famous studies to test today)
   const challengeRows = (data.challenges ?? []).slice(0, 6).map((ch) => `<li class="start-row">
