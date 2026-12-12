@@ -1380,16 +1380,21 @@ export function createApp(deps: Deps) {
   });
 
   app.get("/api/v1/queue", async (c) => {
-    const user = await bearer(c);
-    if (user instanceof Response) return user;
     const shard = c.req.query("shard");
-    const rows = await db.all(
+    let rows = await db.all(
       `SELECT t.paper_id, t.shard, t.priority, t.impact, t.tractability, t.data_availability, p.title, p.doi, p.field, p.topic_name, p.citation_count
        FROM tasks t JOIN papers p ON p.id = t.paper_id
-       WHERE t.status = 'open' AND (? = '' OR t.shard = ?)
+       WHERE t.status = 'open' AND p.is_fixture = 0 AND (? = '' OR t.shard = ?)
        ORDER BY t.priority DESC LIMIT 30`,
       [shard ?? "", shard ? Number(shard) : -1],
     );
+    if (!rows.length) {
+      rows = await db.all(
+        `SELECT id AS paper_id, 0 AS shard, citation_count AS priority, citation_count AS impact, 1 AS tractability, 1 AS data_availability, title, doi, field, topic_name, citation_count
+         FROM papers WHERE stress_test = 1 AND is_fixture = 0
+         ORDER BY citation_count DESC LIMIT 30`,
+      );
+    }
     return c.json({ shard: shard ?? "all", shards: 64, tasks: rows });
   });
 
