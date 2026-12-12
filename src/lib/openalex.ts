@@ -308,9 +308,77 @@ export function createOpenAlex(opts: {
       else q.sort = "cited_by_count:desc";
 
       const res = await fetchImpl(url("/works", q), { headers: reqHeaders });
-      const json = (await readJson(res)) as { meta?: { count?: number }; results?: RawWork[] };
-      const works = (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
-      return { total: Number(json.meta?.count ?? works.length), page, perPage, works };
+      if (res.ok) {
+        const json = (await res.json()) as { meta?: { count?: number }; results?: RawWork[] };
+        const works = (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
+        return { total: Number(json.meta?.count ?? works.length), page, perPage, works };
+      }
+      // Fallback to Crossref (160M+ global DOIs) if OpenAlex throttles shared Worker egress IP
+      const cr = new URL("https://api.crossref.org/works");
+      cr.searchParams.set("mailto", opts.mailto);
+      cr.searchParams.set("rows", String(perPage));
+      cr.searchParams.set("offset", String((page - 1) * perPage));
+      const fieldObj = WORLD_FIELDS.find((f) => f.id === bopts.field);
+      const qParts = [searchStr, fieldObj && fieldObj.id ? fieldObj.en : ""].filter(Boolean);
+      if (qParts.length) cr.searchParams.set("query", qParts.join(" "));
+      const crFilters: string[] = ["type:journal-article"];
+      if (bopts.year === "2020-2026") crFilters.push("from-pub-date:2020-01-01,until-pub-date:2026-12-31");
+      else if (bopts.year === "2010-2019") crFilters.push("from-pub-date:2010-01-01,until-pub-date:2019-12-31");
+      else if (bopts.year === "2000-2009") crFilters.push("from-pub-date:2000-01-01,until-pub-date:2009-12-31");
+      else if (bopts.year === "<2000") crFilters.push("until-pub-date:1999-12-31");
+      if (bopts.retracted) crFilters.push("update-type:retraction");
+      cr.searchParams.set("filter", crFilters.join(","));
+      if (bopts.sort === "recent") cr.searchParams.set("sort", "published");
+      else if (bopts.sort === "relevance" && qParts.length) cr.searchParams.set("sort", "score");
+      else cr.searchParams.set("sort", "is-referenced-by-count");
+      cr.searchParams.set("order", "desc");
+      const crRes = await fetchImpl(cr.toString(), { headers: reqHeaders });
+      if (!crRes.ok) throw new Error(`OpenAlex ${res.status} / Crossref ${crRes.status}`);
+      const crJson = (await crRes.json()) as {
+        message?: {
+          "total-results"?: number;
+          items?: {
+            DOI?: string;
+            title?: string[];
+            author?: { given?: string; family?: string; name?: string }[];
+            "container-title"?: string[];
+            published?: { "date-parts"?: number[][] };
+            issued?: { "date-parts"?: number[][] };
+            "is-referenced-by-count"?: number;
+            URL?: string;
+            subject?: string[];
+            abstract?: string;
+          }[];
+        };
+      };
+      const items = crJson.message?.items ?? [];
+      const works: OpenAlexWork[] = items
+        .filter((it) => it.title?.[0])
+        .map((it) => {
+          const doi = (it.DOI ?? "").trim() || null;
+          const yr = it.published?.["date-parts"]?.[0]?.[0] ?? it.issued?.["date-parts"]?.[0]?.[0] ?? null;
+          const authors = (it.author ?? []).map((a) => ({
+            name: a.name || [a.given, a.family].filter(Boolean).join(" ").trim(),
+            orcid: null,
+          })).filter((a) => a.name);
+          return {
+            openalexId: doi ? `doi:${doi}` : "",
+            doi,
+            title: String(it.title?.[0] ?? "").replace(/<[^>]+>/g, "").trim(),
+            authors,
+            venue: String(it["container-title"]?.[0] ?? ""),
+            year: yr ? Number(yr) : null,
+            citationCount: Number(it["is-referenced-by-count"] ?? 0),
+            countsByYear: {},
+            abstract: String(it.abstract ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600),
+            field: String(it.subject?.[0] ?? (fieldObj?.id ? fieldObj.en : "")),
+            fieldId: fieldObj?.id ?? "",
+            landingUrl: it.URL || (doi ? `https://doi.org/${doi}` : ""),
+            retracted: Boolean(bopts.retracted),
+            references: [],
+          };
+        });
+      return { total: Number(crJson.message?.["total-results"] ?? works.length), page, perPage, works };
     },
   };
 }

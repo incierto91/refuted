@@ -1481,7 +1481,9 @@ export function explorePage(locale: Locale, data: {
   const cards = data.works.map((w) => {
     const targetHref = w.localId
       ? `/p/${escapeHtml(w.localId)}${es ? "?lang=es" : ""}`
-      : `/w/${escapeHtml(w.openalexId)}${es ? "?lang=es" : ""}`;
+      : w.openalexId.startsWith("doi:")
+        ? `/w/lookup?doi=${encodeURIComponent(w.openalexId.slice(4))}${es ? "&lang=es" : ""}`
+        : `/w/${escapeHtml(w.openalexId)}${es ? "?lang=es" : ""}`;
     const authors = w.authors.length > 3 ? `${w.authors.slice(0, 3).join(", ")} et al.` : w.authors.join(", ");
     const badges: string[] = [];
     if (w.localId) badges.push(`<span class="status status-verified">${es ? "En Refuted" : "In Refuted"}</span>`);

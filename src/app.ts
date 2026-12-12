@@ -1746,8 +1746,9 @@ export function createApp(deps: Deps) {
         const res = await deps.openalex.browseWorks({ q, field, year, oa, retracted, sort, page: pageNum, perPage: 20 });
         total = res.total;
         works = res.works;
-      } catch {
-        errorMsg = es ? "OpenAlex tardó en responder; intenta de nuevo en unos segundos." : "OpenAlex was temporarily slow; please retry in a few seconds.";
+      } catch (err) {
+        c.header("X-Explore-Err", String(err instanceof Error ? err.message : err).slice(0, 80));
+        errorMsg = es ? "El índice mundial tardó en responder; intenta de nuevo en unos segundos." : "The world index was temporarily slow; please retry in a few seconds.";
       }
     }
 
@@ -1800,6 +1801,21 @@ export function createApp(deps: Deps) {
         fields: WORLD_FIELDS, works: mapped, error: errorMsg,
       }),
     });
+  });
+
+  app.get("/w/lookup", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const es = locale === "es";
+    const doi = (c.req.query("doi") ?? "").trim();
+    if (!doi) return c.redirect(`/explore${es ? "?lang=es" : ""}`, 302);
+    const local = await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", [doi]);
+    if (local) return c.redirect(`/p/${local.id}${es ? "?lang=es" : ""}`, 302);
+    const liveWork = await lookupWork(doi);
+    if (liveWork && liveWork.openalexId) {
+      return c.redirect(`/w/${liveWork.openalexId}${es ? "?lang=es" : ""}`, 302);
+    }
+    return c.redirect(`/papers/new?doi=${encodeURIComponent(doi)}${es ? "&lang=es" : ""}`, 302);
   });
 
   app.post("/w/:id/materialize", async (c) => {
