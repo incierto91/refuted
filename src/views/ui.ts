@@ -248,6 +248,7 @@ export function heroHome(locale: Locale, data: {
     statusLabel: string;
     classBadge: string;
     paperTitle: string;
+    hasMoreExamples?: boolean;
   } | null;
   featured?: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; plain: string; citations: number; status?: string; flaw_type?: string }[];
   historical?: { id: string; title: string; venue: string; year: number | null; citations: number; isRetracted?: boolean }[];
@@ -266,7 +267,10 @@ export function heroHome(locale: Locale, data: {
   const lead = data.leadStory;
   const leadCard = lead
     ? `<div class="cert-card" style="margin:18px 0 0;padding:16px 18px">
-        <p class="cert-eyebrow" style="margin:0 0 6px">${es ? "Ejemplo en vivo · " : "Live example · "}${escapeHtml(lead.classBadge)}</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px">
+          <p class="cert-eyebrow" style="margin:0">${es ? "Ejemplo en vivo · " : "Live example · "}${escapeHtml(lead.classBadge)}</p>
+          ${lead.hasMoreExamples ? `<a class="meta" style="margin:0;white-space:nowrap" href="/?skip=${escapeHtml(lead.id)}${es ? "&lang=es" : ""}">${es ? "Otro ejemplo ↻" : "Another example ↻"}</a>` : ""}
+        </div>
         <h2 style="margin:0 0 6px;font-size:1.15rem"><a href="/c/${escapeHtml(lead.id)}">${escapeHtml(lead.question)}</a></h2>
         <p class="meta" style="margin:0 0 12px;color:var(--ink)">${escapeHtml(lead.summary)}</p>
         <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">

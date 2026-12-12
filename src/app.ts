@@ -491,12 +491,12 @@ export function createApp(deps: Deps) {
        ORDER BY citation_count DESC LIMIT 6`,
     );
     const citationsRow = await db.get<{ n: number }>("SELECT COALESCE(SUM(citation_count), 0) AS n FROM papers WHERE is_fixture = 0");
-    const activeRows = await db.all<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; plain_summary: string; citation_count: number; status: string; flaw_type: string }>(
-      `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, c.plain_summary, p.citation_count, c.status, c.flaw_type
+    const activeRows = await db.all<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; plain_summary: string; citation_count: number; status: string; flaw_type: string; rerun_passed: number }>(
+      `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, c.plain_summary, p.citation_count, c.status, c.flaw_type, c.rerun_passed
        FROM critiques c JOIN papers p ON p.id = c.paper_id
        WHERE c.discovery = 'original' AND p.is_retracted = 0 AND c.kind = 'critique' AND p.is_fixture = 0
          AND c.status IN ('awaiting_red_team', 'verified', 'red_team_passed', 'under_review')
-       ORDER BY CASE WHEN c.rerun_passed = 1 THEN 0 ELSE 1 END, c.updated_at DESC LIMIT 4`,
+       ORDER BY CASE WHEN c.rerun_passed = 1 THEN 0 ELSE 1 END, c.updated_at DESC LIMIT 24`,
     );
     const historicalRows = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number; is_retracted: number }>(
       `SELECT c.id, p.title, p.venue, p.year, p.citation_count, p.is_retracted
@@ -515,7 +515,11 @@ export function createApp(deps: Deps) {
       [since30],
     );
     const topCountries = await groupedRanks(db, "country", since30);
-    const leadRow = activeRows[0] ?? null;
+    const passedPool = activeRows.filter((r) => r.rerun_passed === 1);
+    const storyPool = passedPool.length > 0 ? passedPool : activeRows;
+    const skipId = c.req.query("skip") || "";
+    const filteredPool = storyPool.length > 1 && skipId ? storyPool.filter((r) => r.id !== skipId) : storyPool;
+    const leadRow = filteredPool.length > 0 ? filteredPool[Math.floor(Math.random() * filteredPool.length)]! : null;
     const isHybridLead = leadRow && /hybrid working/i.test(leadRow.title);
     const leadStory = leadRow
       ? {
@@ -535,6 +539,7 @@ export function createApp(deps: Deps) {
             ? (locale === "es" ? "Estado: sin réplica todavía · Ventana de autores: 14 días · Puntos en reserva" : "Status: unchallenged so far · 14-day author window · Points in escrow")
             : (locale === "es" ? "Estado: abierto para siempre a réplicas con código" : "Status: permanently open to code-backed challenges"),
           paperTitle: leadRow.title,
+          hasMoreExamples: storyPool.length > 1,
         }
       : null;
     const hero = heroHome(locale, {
