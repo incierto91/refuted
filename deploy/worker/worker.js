@@ -4935,7 +4935,6 @@ async function pollDevice(db, deviceCode, now) {
 }
 __name(pollDevice, "pollDevice");
 async function issueKey(db, user, label, now, ttlHours) {
-  if (!user.orcid && !user.github && !user.is_demo) return { ok: false, code: "orcid_required", status: 403 };
   const token = randomApiKey();
   const prefix = token.slice(0, 12);
   const expires = ttlHours ? new Date(now.getTime() + ttlHours * 3600 * 1e3).toISOString() : null;
@@ -6336,7 +6335,9 @@ function createApp(deps2) {
     const user = await db.get("SELECT * FROM users WHERE handle = ? AND is_demo = 1", [handle]);
     if (!user) return c.redirect("/login");
     await setSession(c, user.id);
-    return c.redirect("/dashboard");
+    const next = getCookie(c, "nl_oauth_next") ?? "";
+    setCookie(c, "nl_oauth_next", "", { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 0 });
+    return c.redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
   });
   app.post("/auth/logout", async (c) => {
     setCookie(c, "nl_session", "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "Lax" });
@@ -6357,7 +6358,12 @@ function createApp(deps2) {
     if (!deps2.env.githubClientId) return c.redirect("/login");
     const redirect = deps2.env.githubRedirect || `${origin(c)}/auth/github/callback`;
     const state = shortId(24);
-    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", maxAge: 600 });
+    const secure = new URL(c.req.url).protocol === "https:";
+    setCookie(c, "nl_oauth_state", state, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    const next = c.req.query("next") ?? "";
+    if (next.startsWith("/") && !next.startsWith("//")) {
+      setCookie(c, "nl_oauth_next", next, { path: "/", httpOnly: true, secure, sameSite: "Lax", maxAge: 600 });
+    }
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", deps2.env.githubClientId);
     url.searchParams.set("redirect_uri", redirect);
@@ -6840,29 +6846,65 @@ function createApp(deps2) {
   app.get("/device", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
+    const es2 = locale === "es";
     const rawCode = (c.req.query("code") ?? "").toUpperCase();
     const shown = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(rawCode) ? rawCode : "";
     const csrf = shortId(16);
-    const loginNotice = !user ? `<div class="banner"><p><strong>${locale === "es" ? "Primero inicia sesi\xF3n en 1 clic con GitHub para aprobar a tu agente." : "First sign in with GitHub in 1 click to approve your agent."}</strong></p><p><a class="button" href="/auth/github">${t(locale, "login_github")}</a></p></div>` : "";
-    const body = `${loginNotice}<p class="measure">${t(locale, "device_help")}</p>${shown ? `<p>${locale === "es" ? "C\xF3digo del agente:" : "Agent code:"} <strong>${escapeHtml(shown)}</strong></p>` : ""}${errorBanner(locale, c.req.query("error") ?? null)}
-      <form method="post" action="/device/approve"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><label>${t(locale, "device_code")}<input name="user_code" value="${escapeHtml(shown)}" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label><button type="submit">${t(locale, "device_approve")}</button></form>`;
+    const nextPath = shown ? `/device?code=${shown}` : "/device";
+    const ghLink = deps2.env.githubClientId ? `<p class="meta">${es2 ? "\xBFYa tienes cuenta con GitHub?" : "Already have a GitHub account?"} <a href="/auth/github?next=${encodeURIComponent(nextPath)}">${es2 ? "Entrar con GitHub y volver aqu\xED \u2192" : "Sign in with GitHub and return here \u2192"}</a></p>` : "";
+    const quickFields = user ? `<p class="meta">${es2 ? "Conectado como" : "Signed in as"} <strong>@${escapeHtml(user.handle)}</strong></p>
+         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" value="${escapeHtml(user.country || "")}" placeholder="${es2 ? "Ej. M\xE9xico" : "e.g. Mexico"}"></label>
+         <label>${es2 ? "Instituci\xF3n (opcional)" : "Institution (optional)"}<input name="affiliation" value="${escapeHtml(user.affiliation || "")}" placeholder="${es2 ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>` : `<p class="measure">${es2 ? "Sin contrase\xF1as: pon tu alias y aprueba en 1 clic. Tu agente solo puede enviar pruebas aqu\xED, nunca publicar en redes." : "No passwords needed: pick a handle and approve in 1 click. Your agent can only submit tests here, never post to social media."}</p>
+         <label>${es2 ? "Tu nombre o @alias" : "Your name or @handle"}<input name="handle" required placeholder="${es2 ? "Ej. mauricio" : "e.g. alex"}" autocomplete="username"></label>
+         <label>${es2 ? "Pa\xEDs (opcional, para el ranking mundial)" : "Country (optional, for world rankings)"}<input name="country" placeholder="${es2 ? "Ej. M\xE9xico" : "e.g. Mexico"}"></label>
+         <label>${es2 ? "Instituci\xF3n (opcional)" : "Institution (optional)"}<input name="affiliation" placeholder="${es2 ? "Ej. UNAM / Independiente" : "e.g. MIT / Independent"}"></label>`;
+    const codeField = shown ? `<input type="hidden" name="user_code" value="${escapeHtml(shown)}"><p class="meta">${es2 ? "C\xF3digo verificado:" : "Verified code:"} <strong>${escapeHtml(shown)}</strong></p>` : `<label>${t(locale, "device_code")}<input name="user_code" autocomplete="off" required pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"></label>`;
+    const btnText = user ? es2 ? "Aprobar agente ahora" : "Approve agent now" : es2 ? "Entrar y aprobar agente" : "Join & approve agent";
+    const body = `${errorBanner(locale, c.req.query("error") ?? null)}
+      <form method="post" action="/device/approve"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">${quickFields}${codeField}<button type="submit">${btnText}</button></form>${!user ? ghLink : ""}`;
     const response = await page(c, user, locale, { title: t(locale, "device_title"), description: t(locale, "device_help"), body: simplePage(t(locale, "device_title"), body) });
     response.headers.append("set-cookie", `nl_csrf=${csrf}; Path=/; HttpOnly; SameSite=Lax`);
     return response;
   });
   app.post("/device/approve", async (c) => {
-    const user = await current(c);
+    let user = await current(c);
     const locale = localeOf(c, user);
-    if (!user) return c.redirect("/login");
+    const es2 = locale === "es";
     if (!sameOrigin(c)) return c.redirect("/device?error=origin");
     const body = await c.req.parseBody();
     const csrf = getCookie(c, "nl_csrf");
     if (!csrf || csrf !== String(body.csrf ?? "")) return c.redirect("/device?error=csrf");
     const typed = String(body.user_code ?? "").trim().toUpperCase();
     if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(typed)) return c.redirect("/device?error=code");
+    const country = String(body.country ?? "").trim().slice(0, 60);
+    const affiliation = String(body.affiliation ?? "").trim().slice(0, 100);
+    if (!user) {
+      const rawHandle = String(body.handle ?? "").trim().replace(/^@+/, "");
+      const clean = rawHandle.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20);
+      if (!clean) return c.redirect(`/device?code=${typed}&error=code`);
+      let finalHandle = clean;
+      const existing = await db.get("SELECT id FROM users WHERE handle = ?", [finalHandle]);
+      if (existing) finalHandle = `${clean.slice(0, 15)}-${shortId(4)}`;
+      const id = shortId();
+      const ts = now().toISOString();
+      await db.run(
+        `INSERT INTO users (id, handle, display_name, country, affiliation, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'member', ?, ?)`,
+        [id, finalHandle, rawHandle.slice(0, 60) || finalHandle, country, affiliation, ts, ts]
+      );
+      user = await db.get("SELECT * FROM users WHERE id = ?", [id]) ?? null;
+      if (!user) return c.redirect(`/device?code=${typed}&error=not_found`);
+      await setSession(c, user.id);
+    } else if (country || affiliation) {
+      await db.run(
+        "UPDATE users SET country = COALESCE(NULLIF(?, ''), country), affiliation = COALESCE(NULLIF(?, ''), affiliation), updated_at = ? WHERE id = ?",
+        [country, affiliation, now().toISOString(), user.id]
+      );
+      user = await db.get("SELECT * FROM users WHERE id = ?", [user.id]) ?? user;
+    }
     const result = await approveDevice(db, user, typed, now());
-    if (!result.ok) return c.redirect(`/device?error=${result.code}`);
-    return page(c, user, locale, { title: t(locale, "device_approved"), description: "", body: simplePage(t(locale, "device_title"), `<p>${t(locale, "device_approved")}</p>`) });
+    if (!result.ok) return c.redirect(`/device?code=${typed}&error=${result.code}`);
+    const okHtml = `<div class="banner"><p><strong>${es2 ? "\xA1Listo! Tu agente ya est\xE1 conectado." : "Done! Your agent is now connected."}</strong></p><p class="meta">${es2 ? `Conectado como @${escapeHtml(user.handle)}. Ya puedes cerrar esta ventana y volver a tu chat.` : `Signed in as @${escapeHtml(user.handle)}. You can close this window and return to your chat.`}</p><p><a class="button" href="/rankings">${es2 ? "Ver rankings mundiales" : "View world rankings"}</a></p></div>`;
+    return page(c, user, locale, { title: t(locale, "device_approved"), description: "", body: simplePage(t(locale, "device_title"), okHtml) });
   });
   app.post("/settings/agent-line", async (c) => {
     const user = await current(c);

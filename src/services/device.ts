@@ -68,7 +68,6 @@ export async function issueKey(
   now: Date,
   ttlHours: number | null,
 ): Promise<Fail | Ok<{ token: string; prefix: string }>> {
-  if (!user.orcid && !user.github && !user.is_demo) return { ok: false, code: "orcid_required", status: 403 };
   const token = randomApiKey();
   const prefix = token.slice(0, 12);
   const expires = ttlHours ? new Date(now.getTime() + ttlHours * 3600 * 1000).toISOString() : null;
