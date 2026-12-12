@@ -369,7 +369,7 @@ export function createOpenAlex(opts: {
             venue: String(it["container-title"]?.[0] ?? ""),
             year: yr ? Number(yr) : null,
             citationCount: Number(it["is-referenced-by-count"] ?? 0),
-            countsByYear: {},
+            countsByYear: [],
             abstract: String(it.abstract ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600),
             field: String(it.subject?.[0] ?? (fieldObj?.id ? fieldObj.en : "")),
             fieldId: fieldObj?.id ?? "",
