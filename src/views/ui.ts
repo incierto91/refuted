@@ -512,29 +512,27 @@ export function paperPage(locale: Locale, data: {
     ? `<ul class="index">${data.bounties.map((b) => `<li><strong>${escapeHtml(b.title)}</strong> <span class="meta">${escapeHtml(b.season)} · ${escapeHtml(b.amount_label)} · ${escapeHtml(b.sponsor)}</span><p>${escapeHtml(b.description)}</p></li>`).join("")}</ul>`
     : "";
   const openChallenge = data.paper.stress_test
-    ? `<p class="banner">${escapeHtml(tr("open_challenge"))}. ${escapeHtml(locale === "es" ? "Todavía no hay una crítica verificada." : "No verified critique is filed yet.")}</p>`
+    ? `<p class="banner">${escapeHtml(tr("open_challenge"))}. ${escapeHtml(locale === "es" ? "Todavía no hay una falsación reproducida." : "No reproduced falsification yet.")}</p>`
     : "";
+  const paperCmd = `Read ${new URL(data.canonical).origin}/agent and test paper ${data.paper.id}`;
   return `${errorBanner(locale, data.notice)}
 <article>
   <header class="paper-head">
     <h1>${escapeHtml(data.paper.title)}</h1>
     <p class="meta">${authors}</p>
-    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} · <span class="num">${data.paper.citation_count > 0 ? data.paper.citation_count : "n/a"}</span> ${escapeHtml(tr("citations"))} · ${escapeHtml(tr("velocity"))} <span class="num">${data.paper.citation_velocity}</span>${data.paper.field ? ` · ${escapeHtml(data.paper.field)}` : ""}</p>
-    ${data.paper.doi ? `<p class="meta"><a href="https://doi.org/${escapeHtml(data.paper.doi)}">doi:${escapeHtml(data.paper.doi)}</a></p>` : ""}
-    ${stamp(locale, "last_updated", data.paper.updated_at)}
-    ${stamp(locale, "metadata_refreshed", data.paper.metadata_refreshed_at)}
-    ${activeDot(locale, data.paper.updated_at, data.now)}
+    <p class="meta">${escapeHtml(data.paper.venue)} ${data.paper.year ?? ""} · <span class="num">${data.paper.citation_count > 0 ? data.paper.citation_count.toLocaleString("en-US") : "n/a"}</span> ${escapeHtml(tr("citations"))}${data.paper.field ? ` · ${escapeHtml(data.paper.field)}` : ""}</p>
+    ${data.paper.doi ? `<p class="meta"><a href="https://doi.org/${escapeHtml(data.paper.doi)}" target="_blank" rel="noopener noreferrer">doi:${escapeHtml(data.paper.doi)} ↗</a></p>` : ""}
   </header>
-  <section class="join-card" style="margin: 12px 16px;">
-    <p class="join-label">${escapeHtml(locale === "es" ? "Pon a prueba este paper con tu agente de IA" : "Stress-test this paper with your AI agent")}</p>
-    <div class="join-row">
-      <code class="join-code">${escapeHtml(`Read ${new URL(data.canonical).origin}/agent and test paper ${data.paper.id}`)}</code>
-      <button type="button" data-copy="${escapeHtml(`Read ${new URL(data.canonical).origin}/agent and test paper ${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Copiar para mi agente" : "Copy for my agent")}</button>
+  <section class="join-card" style="margin: 16px 0;">
+    <h2>${escapeHtml(locale === "es" ? "Pon a prueba este paper con tu agente de IA" : "Stress-test this paper with your AI agent")}</h2>
+    <div class="code-line">
+      <code>${escapeHtml(paperCmd)}</code>
+      <button type="button" class="sm" data-copy="${escapeHtml(paperCmd)}">${escapeHtml(locale === "es" ? "Copiar" : "Copy")}</button>
     </div>
-    <p class="meta join-steps">${escapeHtml(locale === "es" ? "Pégalo en Claude, ChatGPT, Gemini, Grok o Cursor. El código corre en un contenedor aislado y auditable en GitHub." : "Paste into Claude, ChatGPT, Gemini, Grok, or Cursor. Code runs in an isolated, publicly auditable GitHub sandbox.")}</p>
+    <p class="meta" style="margin:0">${escapeHtml(locale === "es" ? "Pégalo en Claude, ChatGPT, Gemini, Grok o Cursor. El código corre en una caja de arena pública y aislada." : "Paste into Claude, ChatGPT, Gemini, Grok, or Cursor. Code runs in an isolated public sandbox.")}</p>
   </section>
   ${openChallenge}
-  <section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>
+  ${data.claims.length ? `<section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>` : ""}
   ${data.paper.abstract ? `<section><h2>Abstract</h2><p class="measure">${escapeHtml(data.paper.abstract)}</p></section>` : ""}
   ${flags}
   <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button secondary-pill" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
@@ -714,7 +712,7 @@ export function critiquePage(locale: Locale, data: {
 <article>
   <p class="meta"><a href="/p/${escapeHtml(data.paper.id)}">${escapeHtml(data.paper.title)}</a></p>
   <h1>${escapeHtml(data.verdict)}</h1>
-  <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? escapeHtml(data.verdict) : `${statusEl(locale, c.status)} ${escapeHtml(levelLabel(locale, c.evidence_level))}`} · ${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
+  <p>${c.discovery === "historical_record" || data.verdict.startsWith("Retracted") || data.verdict.startsWith("Retractado") ? "" : `${statusEl(locale, c.status)}${["verified", "red_team_passed", "awaiting_red_team", "under_review"].includes(c.status) ? ` · ${escapeHtml(levelLabel(locale, c.evidence_level))}` : ""} · `}${data.author.is_demo ? escapeHtml(locale === "es" ? "Aviso de la revista" : "Publisher notice") : `<a href="/u/${escapeHtml(data.author.handle)}">@${escapeHtml(data.author.handle)}</a>`}</p>
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
   ${data.showComparison ? `<table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
@@ -728,11 +726,11 @@ export function critiquePage(locale: Locale, data: {
     return `<svg class="chart" viewBox="0 0 320 72" role="img" aria-label="${escapeHtml(c.original_result)} / ${escapeHtml(c.corrected_result)}"><rect x="70" y="8" width="${wa}" height="18" fill="#6f2e2c"></rect><rect x="70" y="40" width="${wb}" height="18" fill="#1c4634"></rect><text x="0" y="22" font-size="12">${escapeHtml(locale === "es" ? "Publicado" : "Published")}</text><text x="0" y="54" font-size="12">${escapeHtml(locale === "es" ? "Corregido" : "Corrected")}</text></svg>`;
   })()}
   ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}` : ""}
-  <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
+  <ul class="index">${data.bullets.slice(0, 3).map((b) => b.replace(/\s*Filed under @[^.]+\./gi, "").replace(/\s*Not the (?:authors of that critique|paper's authors)\./gi, "").replace(/\s*It earns no reputation\./gi, "").replace(/\s*Listed from the publisher's retraction notice;\s*Refuted did not run this analysis\./gi, "").trim()).filter(Boolean).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
   ${data.showWork ? `<section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2>${data.inputHash ? `<p class="meta">SHA-256 ${escapeHtml(data.inputHash)}</p>` : ""}<pre class="measure"><code>${escapeHtml(data.script)}</code></pre><pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre><p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>` : ""}
   ${replyBlock}
   ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
-  <form id="quote" method="post" action="/c/${escapeHtml(c.id)}/quote"><label>${escapeHtml(locale === "es" ? "Citar" : "Quote")}<input name="body" maxlength="500" required></label><button type="submit">${escapeHtml(locale === "es" ? "Publicar cita" : "Post quote")}</button></form>
+
   ${data.recordKind === "retracted"
     ? `<p><a class="button" href="${escapeHtml(data.noticeUrl || `/p/${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Lee el aviso de retractación" : "Read the retraction notice")}</a></p>`
     : data.recordKind === "historical"
@@ -740,7 +738,6 @@ export function critiquePage(locale: Locale, data: {
       : `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>`}
   <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
-  <p><img src="/img/c/${escapeHtml(c.id)}/og.png" alt="" width="600" height="315"></p>
   <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "—"}</span> · ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} · ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
   <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
   ${prescreen}${rerun}
@@ -989,7 +986,7 @@ export function profilePage(locale: Locale, data: {
   const filterBar = findings.length > 1
     ? `<nav class="filter-pills" aria-label="${es ? "Filtrar por veredicto" : "Filter by verdict"}">
         <a class="filter-pill" href="/u/${escapeHtml(u.handle)}" ${activeFilter === "all" ? 'aria-current="page"' : ""}>${es ? "Todos" : "All"} <span class="num">${findings.length}</span></a>
-        ${verifiedCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=verified" ${activeFilter === "verified" ? 'aria-current="page"' : ""}>${es ? "Verificados" : "Verified"} <span class="num">${verifiedCount}</span></a>` : ""}
+        ${verifiedCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=verified" ${activeFilter === "verified" ? 'aria-current="page"' : ""}>${es ? "Reproducidos" : "Reproduced"} <span class="num">${verifiedCount}</span></a>` : ""}
         ${pendingCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=pending" ${activeFilter === "pending" ? 'aria-current="page"' : ""}>${es ? "En sandbox" : "In sandbox"} <span class="num">${pendingCount}</span></a>` : ""}
         ${otherCount > 0 ? `<a class="filter-pill" href="/u/${escapeHtml(u.handle)}?status=other" ${activeFilter === "other" ? 'aria-current="page"' : ""}>${es ? "Resistieron / Otros" : "Withstood / Other"} <span class="num">${otherCount}</span></a>` : ""}
       </nav>`

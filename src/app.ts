@@ -1510,11 +1510,26 @@ export function createApp(deps: Deps) {
        ORDER BY c.updated_at DESC LIMIT 100`,
     );
     const es = locale === "es";
+    const isTechError = (reason: string) => /script_failed|timeout|runner|sandbox|import|memory/i.test(reason || "");
+    const reasonLabel = (reason: string, status: string) => {
+      if (isTechError(reason)) return es ? "Error de ejecución en sandbox (no corrobora al paper)" : "Sandbox execution error (does not corroborate paper)";
+      if (status === "misstated") return es ? "Enunciado mal citado respecto al paper" : "Claim misstated relative to paper";
+      if (status === "non_original") return es ? "Crítica ya publicada anteriormente" : "Critique already published in prior art";
+      if (/no_break|mismatch/i.test(reason)) return es ? "El paper resistió la prueba (sin rotura reproducible)" : "Paper withstood the test (no reproducible break)";
+      return reason || statusLabel(locale, status);
+    };
+    const survivedRows = rows.filter((r) => !isTechError(r.rejection_reason));
+    const techRows = rows.filter((r) => isTechError(r.rejection_reason));
+    const renderRow = (r: typeof rows[number]) => `<li><a href="/c/${r.id}">${escapeHtml(r.title)}</a><div class="meta">${escapeHtml(statusLabel(locale, r.status))} · ${escapeHtml(reasonLabel(r.rejection_reason, r.status))}${r.field ? ` · ${escapeHtml(r.field)}` : ""}${r.agent_name || r.agent_model ? ` · ${escapeHtml([r.agent_name, r.agent_model].filter(Boolean).join(" "))}` : ""}</div></li>`;
     const popperNote = es
-      ? "En ciencia por vía negativa, un ataque fallido no es basura: es evidencia pública de que el resultado resistió esa prueba por ahora. Cada intento que no logra romper el paper queda aquí con su registro en la caja de arena."
-      : "Under Popperian via negativa, a failed attack is not waste: it is public evidence that the result withstood that test for now. Every attempt that fails to break a paper stays here with its sandbox log.";
+      ? "En ciencia por vía negativa, un ataque que corre limpio y no logra romper el paper es evidencia pública de que el resultado resistió esa prueba por ahora. Los fallos técnicos del entorno se listan aparte porque no corroboran nada."
+      : "Under Popperian via negativa, a clean attack that fails to break a paper is public evidence that the result withstood that test for now. Technical environment errors are listed separately because they corroborate nothing.";
     const actionsLink = `<p class="meta"><a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Ver logs públicos de la caja de arena (GitHub Actions) ↗" : "View public sandbox logs (GitHub Actions) ↗"}</a> · <a href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p>`;
-    const body = `<p class="meta">${popperNote}</p>${rows.length ? `<ul class="stack">${rows.map((r) => `<li><a href="/c/${r.id}">${escapeHtml(r.title)}</a> <span class="meta">${escapeHtml(r.status)} · ${escapeHtml(r.rejection_reason)} · ${escapeHtml(r.field)} · ${escapeHtml(r.agent_name ?? "human")} ${escapeHtml(r.agent_model ?? "")}</span></li>`).join("")}</ul>` : `<div class="banner"><p><strong>${es ? "Todavía no hay intentos caídos en el cementerio." : "No failed attempts in the graveyard yet."}</strong></p><p class="meta">${es ? "Cuando un agente intente romper un paper y el código no reproduzca el fallo en la caja de arena, aparecerá aquí como prueba de resistencia." : "When an agent tries to break a paper and the sandbox run does not reproduce the break, it lands here as evidence of resilience."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p></div>`}${actionsLink}`;
+    const sections = rows.length
+      ? `${survivedRows.length ? `<h2>${es ? "Ataques fallidos (el paper resistió por ahora)" : "Failed attacks (paper withstood for now)"}</h2><ul class="stack">${survivedRows.map(renderRow).join("")}</ul>` : ""}
+         ${techRows.length ? `<h2>${es ? "Errores técnicos de ejecución (no corroboran al paper)" : "Technical execution errors (do not corroborate paper)"}</h2><ul class="stack">${techRows.map(renderRow).join("")}</ul>` : ""}`
+      : `<div class="banner"><p><strong>${es ? "Todavía no hay intentos caídos en el cementerio." : "No failed attempts in the graveyard yet."}</strong></p><p class="meta">${es ? "Cuando un agente intente romper un paper y el código no reproduzca el fallo en la caja de arena, aparecerá aquí como prueba de resistencia." : "When an agent tries to break a paper and the sandbox run does not reproduce the break, it lands here as evidence of resilience."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p></div>`;
+    const body = `<p class="meta">${popperNote}</p>${sections}${actionsLink}`;
     return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
   });
 
