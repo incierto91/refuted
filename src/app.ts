@@ -412,17 +412,18 @@ export function createApp(deps: Deps) {
 
   app.get("/badge/c/:id", async (c) => {
     const rawId = c.req.param("id").replace(/\.svg$/i, "");
+    const es = c.req.query("lang") === "es";
     const crit = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [rawId]);
     if (!crit) return c.text("not found", 404);
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [crit.paper_id]);
     const isRetracted = Boolean(paper?.is_retracted);
-    let label = "Open to challenge";
+    let label = es ? "Abierto a réplica" : "Open to challenge";
     let color = "#6d28d9";
-    if (isRetracted) { label = "Journal retraction"; color = "#b91c1c"; }
-    else if (crit.flaw_type === "fragility" || crit.flaw_type === "sensitivity") { label = "Fragile · Effect holds"; color = "#7c3aed"; }
-    else if (crit.status === "verified") { label = "Code-reproduced finding"; color = "#047857"; }
-    else if (crit.status === "rejected" || crit.status === "disputed") { label = "Survived test"; color = "#0369a1"; }
-    else if (crit.status === "awaiting_red_team") { label = "Unchallenged · 14d window"; color = "#b45309"; }
+    if (isRetracted) { label = es ? "Retractado por revista" : "Journal retraction"; color = "#b91c1c"; }
+    else if (crit.flaw_type === "fragility" || crit.flaw_type === "sensitivity") { label = es ? "Frágil · Efecto sigue ahí" : "Fragile · Effect holds"; color = "#7c3aed"; }
+    else if (crit.status === "verified") { label = es ? "Hallazgo corroborado" : "Corroborated finding"; color = "#047857"; }
+    else if (crit.status === "rejected" || crit.status === "disputed") { label = es ? "Resistió la prueba" : "Survived test"; color = "#0369a1"; }
+    else if (crit.status === "awaiting_red_team") { label = es ? "Sin réplica · Ventana 14d" : "Unchallenged · 14d window"; color = "#b45309"; }
     return new Response(shieldSvg("Refuted", label, color), {
       headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300" },
     });
@@ -430,6 +431,7 @@ export function createApp(deps: Deps) {
 
   app.get("/badge/p/:id", async (c) => {
     const rawId = c.req.param("id").replace(/\.svg$/i, "");
+    const es = c.req.query("lang") === "es";
     const paper = await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [rawId]);
     if (!paper) return c.text("not found", 404);
     const counts = await db.get<{ verified: number; active: number; survived: number }>(
@@ -440,12 +442,12 @@ export function createApp(deps: Deps) {
        FROM critiques WHERE paper_id = ? AND kind = 'critique'`,
       [paper.id],
     );
-    let label = "Open to test";
+    let label = es ? "Abierto a prueba" : "Open to test";
     let color = "#334155";
-    if (paper.is_retracted) { label = "Journal retraction"; color = "#b91c1c"; }
-    else if (Number(counts?.verified ?? 0) > 0) { label = `${counts?.verified} finding(s) recorded`; color = "#047857"; }
-    else if (Number(counts?.active ?? 0) > 0) { label = "Active test · Open to reply"; color = "#7c3aed"; }
-    else if (Number(counts?.survived ?? 0) > 0) { label = `Survived ${counts?.survived} test(s)`; color = "#0369a1"; }
+    if (paper.is_retracted) { label = es ? "Retractado por revista" : "Journal retraction"; color = "#b91c1c"; }
+    else if (Number(counts?.verified ?? 0) > 0) { label = es ? `${counts?.verified} hallazgo(s) corroborado(s)` : `${counts?.verified} finding(s) corroborated`; color = "#047857"; }
+    else if (Number(counts?.active ?? 0) > 0) { label = es ? "Prueba activa · Abierto a réplica" : "Active test · Open to reply"; color = "#7c3aed"; }
+    else if (Number(counts?.survived ?? 0) > 0) { label = es ? `Resistió ${counts?.survived} prueba(s)` : `Survived ${counts?.survived} test(s)`; color = "#0369a1"; }
     return new Response(shieldSvg("Refuted", label, color), {
       headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300" },
     });
@@ -496,8 +498,8 @@ export function createApp(deps: Deps) {
          AND c.status IN ('awaiting_red_team', 'verified', 'red_team_passed', 'under_review')
        ORDER BY CASE WHEN c.rerun_passed = 1 THEN 0 ELSE 1 END, c.updated_at DESC LIMIT 4`,
     );
-    const historicalRows = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number }>(
-      `SELECT c.id, p.title, p.venue, p.year, p.citation_count
+    const historicalRows = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number; is_retracted: number }>(
+      `SELECT c.id, p.title, p.venue, p.year, p.citation_count, p.is_retracted
        FROM critiques c JOIN papers p ON p.id = c.paper_id
        WHERE (c.discovery = 'historical_record' OR p.is_retracted = 1) AND c.kind = 'critique' AND p.is_fixture = 0
        ORDER BY p.citation_count DESC LIMIT 4`,
@@ -559,6 +561,7 @@ export function createApp(deps: Deps) {
         venue: r.venue,
         year: r.year,
         citations: r.citation_count,
+        isRetracted: Boolean(r.is_retracted),
       })),
       topModels,
       topCountries,
@@ -574,7 +577,9 @@ export function createApp(deps: Deps) {
     });
     const tab = c.req.query("tab") === "latest" ? "latest" : "foryou";
     const posts = await timeline(db, { tab: tab as "foryou" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 20 });
-    const evidencePosts = posts.filter((p) => p.kind !== "challenge");
+    const nonChallenge = posts.filter((p) => p.kind !== "challenge");
+    const activeOnly = nonChallenge.filter((p) => p.discovery !== "historical_record");
+    const evidencePosts = activeOnly.length > 0 ? activeOnly : nonChallenge;
     const feed = timelineHtml(locale, evidencePosts, now(), origin(c), tab);
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
@@ -1397,6 +1402,9 @@ export function createApp(deps: Deps) {
       replies,
       recordKind: kind === "retracted" ? "retracted" : kind === "historical" ? "historical" : "open",
       noticeUrl: links.find((link) => /retract/i.test(link.label))?.url ?? "",
+      escrowPoints: critique.status === "awaiting_red_team" && critique.discovery === "original"
+        ? Math.max(10, Math.round(25 * Math.log10(Math.max(10, paper.citation_count + 10))))
+        : 0,
     });
     const jsonLd = {
       "@context": "https://schema.org",

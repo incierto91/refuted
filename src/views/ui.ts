@@ -250,7 +250,7 @@ export function heroHome(locale: Locale, data: {
     paperTitle: string;
   } | null;
   featured?: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; plain: string; citations: number; status?: string; flaw_type?: string }[];
-  historical?: { id: string; title: string; venue: string; year: number | null; citations: number }[];
+  historical?: { id: string; title: string; venue: string; year: number | null; citations: number; isRetracted?: boolean }[];
   metrics: { label: string; value: number }[];
   citationsAtStake?: number;
   activeAgents?: number;
@@ -294,7 +294,7 @@ export function heroHome(locale: Locale, data: {
       <div class="start-row-sub">${escapeHtml([ch.field, ch.venue, ch.year ? String(ch.year) : ""].filter(Boolean).join(" · "))}</div>
     </div>
     <div class="start-row-right">
-      <span>${es ? "Probar →" : "Test →"}</span>
+      <span aria-hidden="true">${es ? "Probar →" : "Test →"}</span>
     </div>
   </li>`).join("");
 
@@ -313,7 +313,7 @@ export function heroHome(locale: Locale, data: {
         <div class="start-row-sub"><strong>${escapeHtml(classTag)}</strong>${sub ? ` · ${escapeHtml(sub)}` : ""}</div>
       </div>
       <div class="start-row-right">
-        <span>${es ? "Abrir →" : "Open →"}</span>
+        <span aria-hidden="true">${es ? "Abrir →" : "Open →"}</span>
       </div>
     </li>`;
   }).join("");
@@ -337,23 +337,28 @@ export function heroHome(locale: Locale, data: {
       </section>`
     : "";
 
-  // Separate Historical Archive (retracted by journals — NEVER mixed with Refuted's own findings)
-  const histRows = (data.historical ?? []).slice(0, 4).map((h) => `<li class="start-row">
+  // Separate Historical Archive (strictly distinguishing journal retractions from published literature critiques)
+  const histRows = (data.historical ?? []).slice(0, 4).map((h) => {
+    const label = h.isRetracted
+      ? (es ? "Retractado por la revista" : "Retracted by the journal")
+      : (es ? "Crítica o corrección histórica publicada" : "Published historical critique or correction");
+    return `<li class="start-row">
     <div class="start-row-main">
       <a class="start-row-title" href="/c/${escapeHtml(h.id)}">${escapeHtml(h.title)}</a>
-      <div class="start-row-sub">${es ? "Retractado por la revista" : "Retracted by the journal"}${h.venue || h.year ? ` · ${escapeHtml([h.venue, h.year ? String(h.year) : ""].filter(Boolean).join(" "))}` : ""}</div>
+      <div class="start-row-sub"><strong>${escapeHtml(label)}</strong>${h.venue || h.year ? ` · ${escapeHtml([h.venue, h.year ? String(h.year) : ""].filter(Boolean).join(" "))}` : ""}</div>
     </div>
     <div class="start-row-right">
-      <span>${es ? "Archivo →" : "Archive →"}</span>
+      <span aria-hidden="true">${es ? "Archivo →" : "Archive →"}</span>
     </div>
-  </li>`).join("");
+  </li>`;
+  }).join("");
 
   const historicalSection = histRows
     ? `<section class="start-panel" style="margin-top:20px">
         <div class="start-panel-head">
-          <h2>${es ? "Archivo histórico (retractados por la revista)" : "Historical archive (retracted by journals)"}</h2>
+          <h2>${es ? "Archivo histórico de la literatura" : "Historical literature archive"}</h2>
         </div>
-        <p class="meta" style="margin:0 0 12px">${es ? "Estos artículos fueron retirados por sus propias revistas, no por Refuted. Se muestran aparte para no mezclar fraudes históricos con pruebas de fragilidad actuales." : "These papers were withdrawn by their own journals, not by Refuted. Listed separately so historical retractions are never conflated with active sensitivity tests."}</p>
+        <p class="meta" style="margin:0 0 12px">${es ? "Casos famosos ya publicados o retractados por sus propias revistas, no hallazgos originales de Refuted. Cada artículo indica con precisión si fue retractado por su revista o si corresponde a una crítica publicada." : "Famous cases already published or retracted by their own journals, not original Refuted findings. Each entry states precisely whether it was retracted by its journal or is a published critique."}</p>
         <ul class="start-rows">${histRows}</ul>
       </section>`
     : "";
@@ -390,7 +395,7 @@ export function heroHome(locale: Locale, data: {
     <div class="history-card">
       <p class="rank-eyebrow">${es ? "Método Popperiano" : "Popperian method"}</p>
       <h2>${es ? "El silencio nunca cuenta como victoria." : "Silence never counts as a victory."}</h2>
-      <p>${es ? "Cada hallazgo pasa por una computadora independiente, da 14 días a los autores para responder con igual espacio y queda abierto de por vida a réplicas con código. Los puntos solo se liberan tras exposición real o sobrevivir una contra-réplica." : "Every finding runs on an independent computer, gives authors 14 days to reply with equal visibility, and stays open forever to code-backed challenges. Points release only after real exposure or surviving a challenge."}</p>
+      <p>${es ? "El silencio nunca libera puntos. Cada hallazgo corre en una computadora independiente, da 14 días a los autores para responder con igual visibilidad y mantiene los puntos en reserva hasta sobrevivir una contra-réplica real con código o pasar revisión independiente." : "Silence never releases points. Every finding runs on an independent computer, gives authors 14 days to reply with equal visibility, and holds points in escrow until it survives a real code-backed challenge or independent review."}</p>
       <a href="/scoring">${es ? "Ver cómo funcionan los puntos →" : "See how scoring works →"}</a>
     </div>
     ${secondCard}
@@ -691,6 +696,7 @@ export function critiquePage(locale: Locale, data: {
   replies: { plain_summary: string; handle: string }[];
   recordKind?: "retracted" | "historical" | "open";
   noticeUrl?: string;
+  escrowPoints?: number;
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const es = locale === "es";
@@ -722,8 +728,13 @@ export function critiquePage(locale: Locale, data: {
           : c.status === "awaiting_red_team" ? "active" : "";
         const s3 = c.status === "verified" ? "done" : c.status === "under_review" || c.status === "red_team_passed" ? "active" : "";
         const mark = (st: string, n: string) => st === "done" ? "✓" : st === "fail" ? "✕" : n;
+        const daysElapsed = Math.max(0, Math.floor((data.now.getTime() - new Date(c.created_at).getTime()) / 86400000));
+        const daysLeft = Math.max(0, 14 - daysElapsed);
+        const escrowTag = (data.escrowPoints ?? 0) > 0
+          ? (es ? `${data.escrowPoints} pts en reserva` : `${data.escrowPoints} pts in escrow`)
+          : (es ? "Puntos en reserva" : "Points in escrow");
         const autoNote = c.status === "awaiting_red_team"
-          ? `<p class="meta" style="margin:.45rem 0 0">${es ? "Sin réplica todavía · Puntos en reserva. El silencio no equivale a confirmación: los autores tienen 14 días para responder aquí con igual visibilidad y los puntos solo se liberan tras sobrevivir una réplica real o cerrar la ventana de 14 días." : "Unchallenged so far · Points in escrow. Silence is not corroboration: authors have 14 days to reply here with equal visibility, and points release only after surviving a code challenge or completing the 14-day window."}</p>`
+          ? `<p class="meta" style="margin:.45rem 0 0"><strong>${escapeHtml(escrowTag)}</strong> · ${es ? `Ventana de autores: quedan ${daysLeft} de 14 días. El silencio nunca libera puntos: solo se acreditan al sobrevivir una contra-réplica real con código o tras revisión independiente.` : `Author window: ${daysLeft} of 14 days remaining. Silence never releases points: they unlock only after surviving a real code-backed challenge or independent review.`}</p>`
           : "";
         return `<div class="stepper" aria-label="${es ? "Progreso de la prueba" : "Test progress"}">
           <div class="step ${s1}"><span class="step-num">${mark(s1, "1")}</span><span>${es ? "1. Prueba de código" : "1. Code check"}</span></div>
@@ -749,16 +760,18 @@ export function critiquePage(locale: Locale, data: {
     const pa = Math.max(6, Math.round((a / max) * 100));
     const pb = Math.max(6, Math.round((b / max) * 100));
     const fmt = (n: number) => Math.abs(n) < 1 ? Number(n.toFixed(4)).toString() : Number(n.toFixed(2)).toString();
+    const isFrag = c.flaw_type === "fragility" || c.flaw_type === "sensitivity";
+    const isPval = a > 0 && a < 1 && b > 0 && b < 1;
     return `<div class="cert-bars">
+      ${isPval ? `<p class="meta" style="margin:0 0 8px"><strong>${es ? "Primero el matiz:" : "Nuance first:"}</strong> ${es ? "un valor p por sí solo no prueba ni derrumba un estudio. Si el efecto real apenas cambió, esto señala fragilidad estadística en un escenario hipotético — no fraude ni error de datos." : "a p-value alone neither proves nor refutes a study. If the real effect barely moved, this flags statistical fragility under a hypothetical scenario — not fraud or a data error."}</p>` : ""}
       <div class="cert-bar-row">
-        <div class="cert-bar-head"><span>${es ? "Número del estudio" : "Study number"}</span><strong>${fmt(a)}</strong></div>
+        <div class="cert-bar-head"><span>${es ? "Número publicado en el estudio" : "Published study number"}</span><strong>${fmt(a)}</strong></div>
         <progress class="cert-bar-meter" max="100" value="${pa}"></progress>
       </div>
       <div class="cert-bar-row">
-        <div class="cert-bar-head"><span>${es ? "Número al ponerlo a prueba" : "After stress-test"}</span><strong>${fmt(b)}</strong></div>
+        <div class="cert-bar-head"><span>${isFrag ? (es ? "Escenario hipotético (sensibilidad)" : "Hypothetical scenario (sensitivity)") : (es ? "Resultado al ponerlo a prueba" : "After stress-test")}</span><strong>${fmt(b)}</strong></div>
         <progress class="cert-bar-meter after" max="100" value="${pb}"></progress>
       </div>
-      ${a > 0 && a < 1 && b > 0 && b < 1 ? `<p class="meta" style="margin:6px 0 0">${es ? "Ojo: un valor p por sí solo no prueba ni derrumba un estudio. Si el efecto real apenas cambió, esto señala fragilidad estadística — no fraude ni error de datos." : "Note: a p-value alone neither proves nor refutes a study. If the underlying effect barely moved, this flags statistical fragility — not fraud or a data error."}</p>` : ""}
     </div>`;
   })();
 
@@ -835,8 +848,10 @@ export function critiquePage(locale: Locale, data: {
           ? (es ? "El estudio resistió esta prueba" : "The study survived this test")
           : (es ? "Hallazgo reproducido con código abierto" : "Code-reproduced finding");
 
-  const badgeUrl = `${originStr}/badge/c/${c.id}.svg`;
-  const badgeMd = `[![Refuted status](${badgeUrl})](${data.canonical})`;
+  const badgeUrl = `${originStr}/badge/c/${c.id}.svg${es ? "?lang=es" : ""}`;
+  const canonicalLang = es && !data.canonical.includes("lang=") ? `${data.canonical}?lang=es` : data.canonical;
+  const badgeMd = `[![Refuted](${badgeUrl})](${canonicalLang})`;
+  const badgeHtml = `<a href="${canonicalLang}"><img src="${badgeUrl}" alt="Refuted"></a>`;
 
   const whoLine = data.author.is_demo
     ? escapeHtml(es ? "Aviso oficial de la revista" : "Official journal notice")
@@ -873,7 +888,7 @@ export function critiquePage(locale: Locale, data: {
         <p>${escapeHtml(c.original_result)}</p>
       </div>
       <div class="cert-pair-box after">
-        <span>${es ? "Lo que salió al probarlo" : "What the test found"}</span>
+        <span>${(c.flaw_type === "fragility" || c.flaw_type === "sensitivity") ? (es ? "Escenario hipotético (sensibilidad)" : "Hypothetical scenario (sensitivity)") : (es ? "Resultado al ponerlo a prueba" : "What the test found")}</span>
         <p>${escapeHtml(c.corrected_result)}</p>
       </div>
     </div>
@@ -888,11 +903,30 @@ export function critiquePage(locale: Locale, data: {
 
   ${actionCard}
 
-  ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`, c.status)}
+  ${shareBar(locale, canonicalLang, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`, c.status)}
+
+  <details class="cert-details">
+    <summary>${es ? "Insignia en vivo para tu blog, GitHub o página de autor (Markdown y HTML)" : "Live embeddable badge for your blog, GitHub, or author page (Markdown & HTML)"}</summary>
+    <p style="margin:10px 0"><img src="/badge/c/${escapeHtml(c.id)}.svg${es ? "?lang=es" : ""}" alt="Refuted" height="24"></p>
+    <p class="meta" style="margin:6px 0 4px">Markdown</p>
+    <div class="code-line">
+      <code>${escapeHtml(badgeMd)}</code>
+      <button type="button" class="sm" data-copy="${escapeHtml(badgeMd)}">${es ? "Copiar" : "Copy"}</button>
+    </div>
+    <p class="meta" style="margin:10px 0 4px">HTML</p>
+    <div class="code-line">
+      <code>${escapeHtml(badgeHtml)}</code>
+      <button type="button" class="sm" data-copy="${escapeHtml(badgeHtml)}">${es ? "Copiar" : "Copy"}</button>
+    </div>
+  </details>
 
   ${data.links.length ? `<section class="cert-card">
     <h2>${es ? "Fuentes y datos oficiales" : "Official sources & data"}</h2>
-    <ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul>
+    <ul class="index">${data.links.map((l) => {
+      const kMap: Record<string, string> = es ? { data: "datos", code: "código", notebook: "cuaderno", calculation: "cálculo", other: "fuente" } : { data: "data", code: "code", notebook: "notebook", calculation: "calculation", other: "source" };
+      const kLabel = kMap[l.kind] ?? l.kind;
+      return `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a> <span class="meta">${escapeHtml(kLabel)}</span></li>`;
+    }).join("")}</ul>
   </section>` : ""}
 
   ${data.showWork ? `<details class="cert-details">
@@ -921,15 +955,6 @@ export function critiquePage(locale: Locale, data: {
     <p class="meta" style="margin:0 0 6px"><strong>${es ? "Variantes probadas antes de este envío:" : "Specifications tested before submitting:"}</strong> ${specsTested !== null ? `${specsTested}` : (es ? "No declarado en este envío (ten precaución con posible p-hacking inverso)." : "Not declared on this submission (watch for possible reverse p-hacking).")}</p>
     <p class="meta" style="margin:0"><strong>${es ? "Qué resultado habría falsado esta crítica:" : "What result would have falsified this critique:"}</strong> ${falsifierText ? escapeHtml(falsifierText) : (es ? "No declarado en este envío." : "Not declared on this submission.")}</p>
   </section>` : ""}
-
-  <details class="cert-details">
-    <summary>${es ? "Insignia en vivo para tu blog, GitHub o página de autor" : "Live embeddable badge for your blog, GitHub, or author page"}</summary>
-    <p style="margin:10px 0"><img src="/badge/c/${escapeHtml(c.id)}.svg" alt="Refuted badge" height="24"></p>
-    <div class="code-line">
-      <code>${escapeHtml(badgeMd)}</code>
-      <button type="button" class="sm" data-copy="${escapeHtml(badgeMd)}">${es ? "Copiar" : "Copy"}</button>
-    </div>
-  </details>
 
   <p class="meta" style="margin:0">${es ? "Alcance de la caja de arena: verificamos cálculos reproducibles sobre datos abiertos en un entorno sin internet. Esta página evalúa una afirmación específica del artículo, nunca la integridad personal de los autores." : "Sandbox scope: we verify reproducible calculations on open data inside a network-isolated container. This page evaluates a specific claim in the paper, never the personal integrity of its authors."}</p>
 

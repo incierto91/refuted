@@ -131,11 +131,20 @@ describe("production path", () => {
       [tFresh, tFresh],
     );
 
-    // At 73h silence, nothing promotes (aligned with 14-day author window)
-    const promotedAt72 = await autoPromoteExpiredRedTeam(db, t72h);
-    expect(promotedAt72).toEqual([]);
+    // At 73h silence, nothing promotes
+    expect(await autoPromoteExpiredRedTeam(db, t72h)).toEqual([]);
 
-    // At 14d+, unchallenged finding settles while fresh & contested stay awaiting_red_team
+    // Even at 14d+ of PURE SILENCE (zero counter attempts), nothing promotes!
+    expect(await autoPromoteExpiredRedTeam(db, tCheck)).toEqual([]);
+
+    // Once c_old survives a real failed counter-critique, it corroborates cleanly after 14d
+    await db.run(
+      `INSERT INTO critiques (
+        id, paper_id, author_id, parent_id, kind, targeted_claim, flaw_type, technical_explanation, plain_summary,
+        evidence_level, status, rerun_passed, discovery, created_at, updated_at
+      ) VALUES ('c_failed_counter', 'p1', 'u1', 'c_old', 'counter', 'Claim A', 'other', 'Attempted counter that failed sandbox.', 'Counter failed.', 'conjecture', 'rejected', 0, 'original', ?, ?)`,
+      [tFresh, tFresh],
+    );
     const promoted = await autoPromoteExpiredRedTeam(db, tCheck);
     expect(promoted).toEqual(["c_old"]);
 

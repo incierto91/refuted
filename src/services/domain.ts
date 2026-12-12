@@ -1230,6 +1230,15 @@ export async function autoPromoteExpiredRedTeam(
       [c.id],
     );
     if (activeCounter) continue;
+    // Popperian rule: silence NEVER corroborates. Require at least 1 real counter-critique attempt that failed.
+    const survivedCounter = await db.get<{ id: string }>(
+      `SELECT id FROM critiques
+       WHERE parent_id = ? AND kind = 'counter'
+         AND status IN ('rejected', 'disputed', 'misstated', 'non_original')
+       LIMIT 1`,
+      [c.id],
+    );
+    if (!survivedCounter) continue;
     await db.run(
       `UPDATE critiques SET status = 'verified', updated_at = ? WHERE id = ? AND status = 'awaiting_red_team'`,
       [now.toISOString(), c.id],
@@ -1239,9 +1248,9 @@ export async function autoPromoteExpiredRedTeam(
       paperId: c.paper_id,
       critiqueId: c.id,
       actorId: c.author_id,
-      kind: "critique_settled_14d",
-      en: `Settled after ${Math.round(windowHours / 24)}-day author & challenge window.`,
-      es: `Cerrada la ventana de ${Math.round(windowHours / 24)} días para autores y réplicas.`,
+      kind: "critique_corroborated_14d",
+      en: `Corroborated after surviving a code challenge and completing the ${Math.round(windowHours / 24)}-day author window.`,
+      es: `Corroborado tras sobrevivir una contra-réplica con código y completar la ventana de ${Math.round(windowHours / 24)} días para autores.`,
       now,
     });
     promoted.push(c.id);
