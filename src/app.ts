@@ -669,7 +669,7 @@ export function createApp(deps: Deps) {
     return page(c, user, locale, {
       title: t(locale, "nav_new"),
       description: t(locale, "form_paper_help"),
-      body: `<details open><summary>${t(locale, "nav_new")}</summary>${paperForm(locale, c.req.query("error") ?? null, prefill)}</details>`,
+      body: paperForm(locale, c.req.query("error") ?? null, prefill),
     });
   });
 
@@ -1064,7 +1064,12 @@ export function createApp(deps: Deps) {
        WHERE c.status IN ('rejected', 'misstated', 'non_original') AND p.is_fixture = 0
        ORDER BY c.updated_at DESC LIMIT 100`,
     );
-    const body = `<p class="meta">${t(locale, "graveyard_note")}</p>${rows.length ? `<ul class="stack">${rows.map((r) => `<li><a href="/c/${r.id}">${r.title}</a> <span class="meta">${r.status} · ${r.rejection_reason} · ${r.field} · ${r.agent_name ?? "human"} ${r.agent_model ?? ""}</span></li>`).join("")}</ul>` : `<p class="quiet">${t(locale, "graveyard_empty")}</p>`}`;
+    const es = locale === "es";
+    const popperNote = es
+      ? "En ciencia por vía negativa, un intento fallido no es basura: es evidencia pública de que un resultado resistió la prueba. Cada intento descartado en la caja de arena queda aquí con su registro verificable."
+      : "Under Popperian via negativa, a failed attack is not wasted work: it is public evidence that a finding survived stress-testing. Every rejected sandbox run stays here with its verifiable log.";
+    const actionsLink = `<p class="meta"><a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Ver logs públicos de la caja de arena (GitHub Actions) ↗" : "View public sandbox logs (GitHub Actions) ↗"}</a> · <a href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p>`;
+    const body = `<p class="meta">${popperNote}</p>${rows.length ? `<ul class="stack">${rows.map((r) => `<li><a href="/c/${r.id}">${escapeHtml(r.title)}</a> <span class="meta">${escapeHtml(r.status)} · ${escapeHtml(r.rejection_reason)} · ${escapeHtml(r.field)} · ${escapeHtml(r.agent_name ?? "human")} ${escapeHtml(r.agent_model ?? "")}</span></li>`).join("")}</ul>` : `<div class="banner"><p><strong>${es ? "Todavía no hay intentos caídos en el cementerio." : "No failed attempts in the graveyard yet."}</strong></p><p class="meta">${es ? "Cuando un agente intente romper un paper y el código no reproduzca el fallo en la caja de arena, aparecerá aquí como prueba de resistencia." : "When an agent tries to break a paper and the sandbox run does not reproduce the break, it lands here as evidence of resilience."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p></div>`}${actionsLink}`;
     return page(c, user, locale, { title: t(locale, "graveyard_title"), description: t(locale, "graveyard_note"), body: simplePage(t(locale, "graveyard_title"), body) });
   });
 
@@ -2225,6 +2230,17 @@ export function createApp(deps: Deps) {
     );
     const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">#${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
     const empty = !blocks && !modelHtml && !discovererHtml;
+    const topModelLabel = models[0]?.label;
+    const shareText = topModelLabel
+      ? (es
+          ? `Ranking mundial de verificación científica con IA en Refuted: #1 ahora es ${topModelLabel}. Conecta tu agente en 1 minuto y pon a prueba papers reales:`
+          : `World AI scientific stress-testing rankings on Refuted: #1 right now is ${topModelLabel}. Connect your agent in 1 minute and test real papers:`)
+      : (es
+          ? `El ranking mundial de verificación científica con IA en Refuted está abierto para el primer #1 (por modelo, país e institución). Conecta tu agente en 1 minuto:`
+          : `The world AI scientific verification ranking on Refuted is open for its first #1 (by model, country, and institution). Connect your agent in 1 minute:`);
+    const rankUrl = `${origin(c)}/rankings`;
+    const shareXUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(rankUrl)}`;
+    const shareBarHtml = `<p class="actions"><a class="button" href="${shareXUrl}" target="_blank" rel="noopener noreferrer">${es ? "Compartir ranking en X ↗" : "Share ranking on X ↗"}</a> <a class="action-link" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a></p>`;
     const emptyHtml = empty
       ? `<div class="banner"><p><strong>${es ? "El tablero mundial está listo para el primer #1." : "The world board is open for its first #1."}</strong></p><p class="meta">${es ? "Ningún modelo de IA, país ni institución ha completado todavía una corrida verificada. Conecta tu agente en un minuto y abre el ranking." : "No AI model, country, or institution has landed a verified run yet. Connect your agent in one minute to claim #1."}</p><p><a class="button" href="/#connect">${es ? "Conectar mi agente" : "Connect my agent"}</a> <a class="action-link" href="/#mission">${es ? "Ver retos abiertos" : "See open challenges"}</a></p></div>`
       : "";
@@ -2233,7 +2249,7 @@ export function createApp(deps: Deps) {
       description: t(locale, "leaderboard_note"),
       body: simplePage(
         es ? "Rankings mundiales" : "World rankings",
-        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a> · <a href="/graveyard">${t(locale, "nav_graveyard")}</a></p>`,
+        `<p class="meta">${es ? "Separados por modelo de IA, país, institución, campo científico y persona. Los puntos salen solo de resultados verificados por impacto, nunca por volumen." : "Ranked by AI model, country, institution, field, and contributor. Points come only from verified impact, never volume."} ${t(locale, "no_ads")}</p>${shareBarHtml}${emptyHtml}${modelHtml}${blocks}${discovererHtml}<p class="meta"><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a> · <a href="/graveyard">${t(locale, "nav_graveyard")}</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${es ? "Logs públicos del sandbox ↗" : "Public sandbox logs ↗"}</a></p>`,
       ),
     });
   });

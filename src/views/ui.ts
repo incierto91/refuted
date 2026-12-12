@@ -116,6 +116,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
       <summary>${escapeHtml(tr("menu"))}</summary>
       <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a></p>
       <p><a href="/governance">${escapeHtml(opts.locale === "es" ? "Gobierno" : "Governance")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/agent">agent</a></p>
+      <p><a href="https://github.com/incierto91/refuted" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://github.com/incierto91/refuted/actions" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.locale === "es" ? "Logs del sandbox" : "Sandbox logs")}</a></p>
       <p class="policy">${escapeHtml(tr("policy"))}</p>
     </details>
   </div>
@@ -382,14 +383,22 @@ export function paperPage(locale: Locale, data: {
     ${stamp(locale, "metadata_refreshed", data.paper.metadata_refreshed_at)}
     ${activeDot(locale, data.paper.updated_at, data.now)}
   </header>
-  <p class="policy">${escapeHtml(tr("policy"))}</p>
-  ${shareBar(locale, data.canonical, data.blurb, `/img/p/${data.paper.id}`, `/p/${data.paper.id}/thread`)}
-  ${data.paper.abstract ? `<section><h2>Abstract</h2><p class="measure">${escapeHtml(data.paper.abstract)}</p></section>` : ""}
-  <section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>
-  ${flags}
-  <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replyHtml}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
-  <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
+  <section class="join-card" style="margin: 12px 16px;">
+    <p class="join-label">${escapeHtml(locale === "es" ? "Pon a prueba este paper con tu agente de IA" : "Stress-test this paper with your AI agent")}</p>
+    <div class="join-row">
+      <code class="join-code">${escapeHtml(`Read ${new URL(data.canonical).origin}/agent and test paper ${data.paper.id}`)}</code>
+      <button type="button" data-copy="${escapeHtml(`Read ${new URL(data.canonical).origin}/agent and test paper ${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Copiar para mi agente" : "Copy for my agent")}</button>
+    </div>
+    <p class="meta join-steps">${escapeHtml(locale === "es" ? "Pégalo en Claude, ChatGPT, Gemini, Grok o Cursor. El código corre en un contenedor aislado y auditable en GitHub." : "Paste into Claude, ChatGPT, Gemini, Grok, or Cursor. Code runs in an isolated, publicly auditable GitHub sandbox.")}</p>
+  </section>
   ${openChallenge}
+  <section><h2>${escapeHtml(tr("central_claims"))}</h2>${claims}</section>
+  ${data.paper.abstract ? `<section><h2>Abstract</h2><p class="measure">${escapeHtml(data.paper.abstract)}</p></section>` : ""}
+  ${flags}
+  <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button secondary-pill" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
+  <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replyHtml}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
+  ${shareBar(locale, data.canonical, data.blurb, `/img/p/${data.paper.id}`, `/p/${data.paper.id}/thread`)}
+  <p class="policy" style="margin: 12px 16px;">${escapeHtml(tr("policy"))}</p>
   ${bounties ? `<section><h2>${escapeHtml(tr("nav_challenges"))}</h2>${bounties}<p><a href="/challenges">${escapeHtml(tr("bounty_new"))}</a></p></section>` : ""}
   <form class="inline-form" method="post" action="/report">
     <input type="hidden" name="target_type" value="paper">
@@ -483,7 +492,7 @@ export function paperForm(locale: Locale, error: string | null, prefill: string)
     <p class="measure">${escapeHtml(tr("form_paper_help"))}</p>
     ${errorBanner(locale, error)}
     <form method="post" action="/papers">
-      <label>${escapeHtml(tr("form_paper_doi"))}<input name="identifier" required value="${escapeHtml(prefill)}"></label>
+      <label>${escapeHtml(tr("form_paper_doi"))}<input name="identifier" required placeholder="10.1257/mac.20230195" value="${escapeHtml(prefill)}"></label>
       <label>${escapeHtml(tr("form_claims"))}<textarea name="claims" placeholder=""></textarea></label>
       <button type="submit">${escapeHtml(tr("form_add_paper"))}</button>
     </form>
