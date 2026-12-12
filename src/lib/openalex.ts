@@ -187,6 +187,7 @@ export function createOpenAlex(opts: {
 }): OpenAlexClient {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const base = "https://api.openalex.org";
+  const reqHeaders = { accept: "application/json", "user-agent": `Refuted/1.0 (https://refuted.science; mailto:${opts.mailto})` };
 
   function url(path: string, query: Record<string, string> = {}): string {
     const u = new URL(path.startsWith("http") ? path : `${base}${path}`);
@@ -197,7 +198,7 @@ export function createOpenAlex(opts: {
   }
 
   async function getWork(path: string, requested?: string): Promise<OpenAlexWork | null> {
-    const res = await fetchImpl(url(path), { headers: { accept: "application/json" } });
+    const res = await fetchImpl(url(path), { headers: reqHeaders });
     if (res.status === 404) return null;
     const json = (await readJson(res)) as RawWork;
     return mapWork(json, requested);
@@ -215,7 +216,7 @@ export function createOpenAlex(opts: {
       const key = openalexId.replace(/^https?:\/\/openalex\.org\//, "");
       const res = await fetchImpl(
         url("/works", { filter: `cites:${key}`, search: keyword, "per-page": "8" }),
-        { headers: { accept: "application/json" } },
+        { headers: reqHeaders },
       );
       const json = (await readJson(res)) as { results?: RawWork[] };
       return (json.results ?? []).map((raw) => {
@@ -236,7 +237,7 @@ export function createOpenAlex(opts: {
           sort: "cited_by_count:desc",
           "per-page": "8",
         }),
-        { headers: { accept: "application/json" } },
+        { headers: reqHeaders },
       );
       const json = (await readJson(res)) as { results?: RawWork[] };
       return (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
@@ -248,7 +249,7 @@ export function createOpenAlex(opts: {
           sort: "publication_date:desc",
           "per-page": "5",
         }),
-        { headers: { accept: "application/json" } },
+        { headers: reqHeaders },
       );
       const json = (await readJson(res)) as { results?: RawWork[] };
       return (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
@@ -260,13 +261,13 @@ export function createOpenAlex(opts: {
           sort: "cited_by_count:desc",
           "per-page": String(Math.min(50, Math.max(1, perPage))),
         }),
-        { headers: { accept: "application/json" } },
+        { headers: reqHeaders },
       );
       const json = (await readJson(res)) as { results?: RawWork[] };
       return (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
     },
     async searchWorks(query) {
-      const res = await fetchImpl(url("/works", { search: query, "per-page": "5" }), { headers: { accept: "application/json" } });
+      const res = await fetchImpl(url("/works", { search: query, "per-page": "5" }), { headers: reqHeaders });
       const json = (await readJson(res)) as { results?: RawWork[] };
       return (json.results ?? []).map((raw) => {
         const work = mapWork(raw);
@@ -298,6 +299,7 @@ export function createOpenAlex(opts: {
         filter: filters.join(","),
         page: String(page),
         "per-page": String(perPage),
+        select: "id,doi,display_name,publication_year,cited_by_count,is_retracted,open_access,primary_location,authorships,primary_topic",
       };
       const searchStr = (bopts.q ?? "").trim();
       if (searchStr) q.search = searchStr;
@@ -305,7 +307,7 @@ export function createOpenAlex(opts: {
       else if (bopts.sort === "relevance" && searchStr) q.sort = "relevance_score:desc";
       else q.sort = "cited_by_count:desc";
 
-      const res = await fetchImpl(url("/works", q), { headers: { accept: "application/json" } });
+      const res = await fetchImpl(url("/works", q), { headers: reqHeaders });
       const json = (await readJson(res)) as { meta?: { count?: number }; results?: RawWork[] };
       const works = (json.results ?? []).map((r) => mapWork(r)).filter((w): w is OpenAlexWork => Boolean(w));
       return { total: Number(json.meta?.count ?? works.length), page, perPage, works };
