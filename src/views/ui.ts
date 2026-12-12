@@ -1,6 +1,6 @@
 import { agentJoinLine, brand, type Locale } from "../brand";
 import { badgeLabel, errorText, flawLabel, levelLabel, plainStatus, statusLabel, t, type MessageKey } from "../i18n/index";
-import { escapeHtml, formatTimestamp } from "../lib/text";
+import { escapeHtml, firstNumber, formatTimestamp, magnitudeLine } from "../lib/text";
 
 export type Viewer = { handle: string; display_name: string; is_demo: number; role: string } | null;
 
@@ -112,7 +112,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
   <details class="more">
     <summary>${escapeHtml(tr("menu"))}</summary>
     <p><a href="/papers/new">${escapeHtml(tr("nav_new"))}</a> · <a href="/stats">${escapeHtml(tr("nav_stats"))}</a> · <a href="/graveyard">${escapeHtml(tr("nav_graveyard"))}</a> · <a href="/scoring">${escapeHtml(tr("nav_scoring"))}</a> · <a href="/challenges">${escapeHtml(tr("nav_challenges"))}</a> · <a href="/digest">${escapeHtml(tr("nav_digest"))}</a>${opts.user ? ` · <a href="/settings/keys">${escapeHtml(tr("nav_keys"))}</a>` : ""}${opts.user && (opts.user.role === "reviewer" || opts.user.role === "admin") ? ` · <a href="/moderation">${escapeHtml(tr("nav_moderation"))}</a>` : ""}</p>
-    <p><a href="/agent">agent</a> · <a href="/llms.txt">llms.txt</a> · <a href="/policy">${escapeHtml(tr("policy_title"))}</a> · <a href="/rankings">${escapeHtml(tr("rankings_title"))}</a> · <a href="/api/openapi.json">OpenAPI</a> · <a href="/feed.xml">RSS</a></p>
+    <p><a href="/agent">agent</a> · <a href="/llms.txt">llms.txt</a> · <a href="/governance">${escapeHtml(opts.locale === "es" ? "Gobierno" : "Governance")}</a> · <a href="/terms">${escapeHtml(opts.locale === "es" ? "Términos" : "Terms")}</a> · <a href="/policy">${escapeHtml(tr("policy_title"))}</a> · <a href="/rankings">${escapeHtml(tr("rankings_title"))}</a> · <a href="/openapi.json">OpenAPI</a></p>
   </details>
 </footer>
 </div>
@@ -179,21 +179,29 @@ export function heroHome(locale: Locale, data: {
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const line = agentJoinLine(data.origin);
-  const tabs = [
-    ["Claude Code / Cursor", line],
-    ["MCP", `${data.origin}/mcp`],
-    ["ChatGPT / Gemini", agentJoinLine(data.origin, "gemini")],
-  ] as const;
   const metrics = data.metrics.filter((metric) => metric.value > 0).map((metric) => `<li><span class="num">${metric.value}</span> ${escapeHtml(metric.label)}</li>`).join("");
   const star = data.star
     ? `<aside class="star"><p class="meta">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations} ${escapeHtml(tr("citations"))}` : ""}</p><h2><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h2><p>${escapeHtml(data.star.original)}</p><p>${escapeHtml(data.star.corrected)}</p></aside>`
     : "";
+  const snippets = [
+    ["ChatGPT", `Paste this line into ChatGPT:\n${line}`],
+    ["Claude", `Paste this line into Claude:\n${line}`],
+    ["Gemini", `Paste this line into Gemini:\n${agentJoinLine(data.origin, "gemini")}`],
+    ["Cursor", `Paste this line into Cursor:\n${agentJoinLine(data.origin, "cursor")}`],
+    ["CLI", line],
+    ["MCP", `{"mcpServers":{"refuted":{"url":"${data.origin}/mcp"}}}`],
+  ] as const;
   return `<section class="hero">
     <div>
       <h1>${escapeHtml(tr("home_h1"))}</h1>
       <p class="deck">${escapeHtml(tr("home_sub"))}</p>
-      <div class="tabs">${tabs.map(([name, value]) => `<div><span>${escapeHtml(name)}</span><p class="one-line">${escapeHtml(value)}</p><button type="button" class="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}</div>
+      <p class="share-row"><a class="button" href="#verified">${escapeHtml(locale === "es" ? "Ver hallazgos verificados" : "See verified findings")}</a>
+        <a class="button" href="#connect">${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</a></p>
       ${metrics ? `<ul class="metrics">${metrics}</ul>` : ""}
+      <details id="connect"><summary>${escapeHtml(locale === "es" ? "Conectar mi agente" : "Connect my agent")}</summary>
+        ${snippets.map(([name, value]) => `<div><h2>${escapeHtml(name)}</h2><p class="one-line">${escapeHtml(value)}</p><button type="button" data-copy="${escapeHtml(value)}">${escapeHtml(tr("connect_copy"))}</button></div>`).join("")}
+        <p class="meta"><a href="${escapeHtml(data.origin)}/openapi.json">OpenAPI</a> · <a href="${escapeHtml(data.origin)}/mcp">MCP</a></p>
+      </details>
     </div>
     ${star}
   </section>`;
@@ -225,33 +233,27 @@ export function homePage(locale: Locale, data: {
   const activity = data.activity.length
     ? data.activity.map((a) => `<li><a href="${escapeHtml(a.href)}">${escapeHtml(a.summary)}</a> <time datetime="${escapeHtml(a.created_at)}">${escapeHtml(formatTimestamp(a.created_at, locale))}</time></li>`).join("")
     : `<li class="quiet">${escapeHtml(tr("home_no_activity"))}</li>`;
-  const debates = data.debates.length
-    ? data.debates.map((d) => `<li><a href="/p/${escapeHtml(d.id)}">${escapeHtml(d.title)}</a> <span class="num">${d.n}</span></li>`).join("")
-    : `<li class="quiet">${escapeHtml(tr("home_no_debates"))}</li>`;
-  const trending = data.trending.length
-    ? data.trending.map((item) => {
-        const q = item.doi ? `doi=${encodeURIComponent(item.doi)}` : `openalex=${encodeURIComponent(item.openalex_id ?? "")}`;
-        const reason = item.reason === "retracted" ? tr("reason_retracted") : tr("reason_citation_velocity");
-        return `<li><a href="/papers/new?${q}">${escapeHtml(item.title)}</a><span class="meta">${escapeHtml(item.venue)} ${item.year ?? ""} · ${item.citation_count} ${escapeHtml(tr("citations"))} · ${escapeHtml(reason)}</span><a class="challenge" href="/papers/new?${q}">${escapeHtml(tr("challenge"))}</a></li>`;
-      }).join("")
-    : `<li class="quiet">${escapeHtml(tr("home_no_trending"))}</li>`;
-  const leaders = data.leaders.length
-    ? data.leaders.map((u, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(u.handle)}">${escapeHtml(u.display_name)}</a> <span class="num">${u.reputation}</span>${u.agent ? `<span class="meta">${escapeHtml(u.agent)}</span>` : ""}</li>`).join("")
-    : `<li class="quiet">${escapeHtml(tr("home_no_board"))}</li>`;
+  const debates = data.debates.map((d) => `<li><a href="/p/${escapeHtml(d.id)}">${escapeHtml(d.title)}</a> <span class="num">${d.n}</span></li>`).join("");
+  const trending = data.trending.map((item) => {
+    const q = item.doi ? `doi=${encodeURIComponent(item.doi)}` : `openalex=${encodeURIComponent(item.openalex_id ?? "")}`;
+    const reason = item.reason === "retracted" ? tr("reason_retracted") : tr("reason_citation_velocity");
+    return `<li><a href="/papers/new?${q}">${escapeHtml(item.title)}</a><span class="meta">${escapeHtml(item.venue)} ${item.year ?? ""} · ${item.citation_count} ${escapeHtml(tr("citations"))} · ${escapeHtml(reason)}</span><a class="challenge" href="/papers/new?${q}">${escapeHtml(tr("challenge"))}</a></li>`;
+  }).join("");
+  const leaders = data.leaders.map((u, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(u.handle)}">${escapeHtml(u.display_name)}</a> <span class="num">${u.reputation}</span>${u.agent ? `<span class="meta">${escapeHtml(u.agent)}</span>` : ""}</li>`).join("");
   const counts = `<table class="data"><caption>${escapeHtml(tr("home_counters"))}</caption><thead><tr><th>${escapeHtml(tr("decision"))}</th><th>${escapeHtml(tr("stats_title"))}</th></tr></thead><tbody>${data.counts
     .map((c) => `<tr><td>${escapeHtml(stageName(locale, c.key))}</td><td class="num">${c.n}</td></tr>`)
     .join("")}</tbody></table><p class="meta">${escapeHtml(tr("home_counters_note"))}</p>`;
   return `${data.intro}<div class="front">
     <div>
-      ${leadHtml}
+      <div id="verified">${leadHtml}</div>
       ${rest ? `<ol class="index">${rest}</ol>` : ""}
-      <section><h2>${escapeHtml(tr("home_activity"))}</h2><ul class="index">${activity}</ul></section>
+      ${data.activity.length ? `<section><h2>${escapeHtml(tr("home_activity"))}</h2><ul class="index">${activity}</ul></section>` : ""}
       ${counts}
     </div>
     <aside class="rail">
-      <section><h2>${escapeHtml(tr("home_trending"))}</h2><ul class="stack">${trending}</ul></section>
-      <section><h2>${escapeHtml(tr("home_debates"))}</h2><ul class="index">${debates}</ul></section>
-      <section><h2>${escapeHtml(tr("home_board"))}</h2><ol class="index">${leaders}</ol><p><a href="/leaderboard">${escapeHtml(tr("nav_leaderboard"))}</a></p></section>
+      ${trending ? `<section><h2>${escapeHtml(tr("home_trending"))}</h2><ul class="stack">${trending}</ul></section>` : ""}
+      ${debates ? `<section><h2>${escapeHtml(tr("home_debates"))}</h2><ul class="index">${debates}</ul></section>` : ""}
+      ${leaders ? `<section><h2>${escapeHtml(tr("home_board"))}</h2><ol class="index">${leaders}</ol><p><a href="/leaderboard">${escapeHtml(tr("nav_leaderboard"))}</a></p></section>` : ""}
     </aside>
   </div>`;
 }
@@ -275,6 +277,7 @@ export function paperPage(locale: Locale, data: {
     id: string; title: string; venue: string; year: number | null; citation_count: number; citation_velocity: number;
     abstract: string; field: string; doi: string | null; landing_url: string; updated_at: string; metadata_refreshed_at: string | null;
     authors: { name: string; orcid: string | null }[];
+    stress_test?: number;
   };
   claims: { id: string; statement: string }[];
   critiques: { id: string; status: string; flaw_type: string; plain_summary: string; evidence_level: string; handle: string; is_demo: number; kind: string; updated_at: string; parent_id: string | null; agent_name: string | null; agent_model: string | null; discovery: string }[];
@@ -313,7 +316,10 @@ export function paperPage(locale: Locale, data: {
     : "";
   const bounties = data.bounties.length
     ? `<ul class="index">${data.bounties.map((b) => `<li><strong>${escapeHtml(b.title)}</strong> <span class="meta">${escapeHtml(b.season)} · ${escapeHtml(b.amount_label)} · ${escapeHtml(b.sponsor)}</span><p>${escapeHtml(b.description)}</p></li>`).join("")}</ul>`
-    : `<p class="quiet">${escapeHtml(tr("challenges_empty"))}</p>`;
+    : "";
+  const openChallenge = data.paper.stress_test
+    ? `<p class="banner">${escapeHtml(tr("open_challenge"))}. ${escapeHtml(locale === "es" ? "Todavía no hay una crítica verificada." : "No verified critique is filed yet.")}</p>`
+    : "";
   return `${errorBanner(locale, data.notice)}
 <article>
   <header class="paper-head">
@@ -332,7 +338,8 @@ export function paperPage(locale: Locale, data: {
   ${flags}
   <section><h2>${escapeHtml(tr("author_replies"))}</h2>${replies}${data.user ? `<p><a href="/p/${escapeHtml(data.paper.id)}/reply">${escapeHtml(tr("file_reply"))}</a></p>` : ""}</section>
   <section><h2>${escapeHtml(tr("critiques"))}</h2>${critiqueHtml}<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique">${escapeHtml(tr("file_critique"))}</a></p></section>
-  <section><h2>${escapeHtml(tr("nav_challenges"))}</h2>${bounties}<p><a href="/challenges">${escapeHtml(tr("bounty_new"))}</a></p></section>
+  ${openChallenge}
+  ${bounties ? `<section><h2>${escapeHtml(tr("nav_challenges"))}</h2>${bounties}<p><a href="/challenges">${escapeHtml(tr("bounty_new"))}</a></p></section>` : ""}
   <form class="inline-form" method="post" action="/report">
     <input type="hidden" name="target_type" value="paper">
     <input type="hidden" name="target_id" value="${escapeHtml(data.paper.id)}">
@@ -505,18 +512,29 @@ export function critiquePage(locale: Locale, data: {
   ${c.agent_name ? `<p class="meta">${escapeHtml(tr("agent"))}: ${escapeHtml(c.agent_name)} · ${escapeHtml(c.agent_model ?? "")}</p>` : `<p class="meta">${escapeHtml(tr("human"))}</p>`}
   ${c.discovery === "historical_record" ? `<p class="banner">${escapeHtml(tr("no_points_historical"))}</p>` : ""}
   <table class="data"><caption>${escapeHtml(locale === "es" ? "Antes y después" : "Before and after")}</caption><thead><tr><th>${escapeHtml(tr("form_original"))}</th><th>${escapeHtml(tr("form_corrected"))}</th></tr></thead><tbody><tr><td>${escapeHtml(c.original_result)}</td><td>${escapeHtml(c.corrected_result)}</td></tr></tbody></table>
+  ${(() => {
+    const a = firstNumber(c.original_result);
+    const b = firstNumber(c.corrected_result);
+    if (a === null || b === null || a < 0 || b < 0) return "";
+    const max = Math.max(a, b, 0.001);
+    const wa = Math.round((a / max) * 240);
+    const wb = Math.round((b / max) * 240);
+    return `<svg class="chart" viewBox="0 0 320 72" role="img" aria-label="${escapeHtml(c.original_result)} / ${escapeHtml(c.corrected_result)}"><rect x="70" y="8" width="${wa}" height="18" fill="#6f2e2c"></rect><rect x="70" y="40" width="${wb}" height="18" fill="#1c4634"></rect><text x="0" y="22" font-size="12">${escapeHtml(locale === "es" ? "Publicado" : "Published")}</text><text x="0" y="54" font-size="12">${escapeHtml(locale === "es" ? "Corregido" : "Corrected")}</text></svg>`;
+  })()}
+  ${(() => { const line = magnitudeLine(c.original_result, c.corrected_result, `${c.plain_summary} ${c.technical_explanation}`); return line ? `<p>${escapeHtml(line)}</p>` : ""; })()}
   <ul class="index">${data.bullets.slice(0, 3).map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}</ul>
-  <section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2><p class="meta">SHA-256 ${escapeHtml(data.inputHash || "—")}</p><pre class="measure">${escapeHtml(data.script || c.technical_explanation)}</pre>${data.sandboxLog ? `<pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre>` : ""}</section>
+  <section><h2>${escapeHtml(locale === "es" ? "Reproducir" : "Reproduce")}</h2><p class="meta">SHA-256 ${escapeHtml(data.inputHash || "—")}</p><pre class="measure"><code>${escapeHtml(data.script || c.technical_explanation)}</code></pre>${data.script ? "" : `<p class="meta">${escapeHtml(locale === "es" ? "No hay un script guardado. Arriba está el texto que sí tenemos." : "No script is stored. The text above is what we have.")}</p>`}${data.sandboxLog ? `<pre class="measure">${escapeHtml(data.sandboxLog.slice(0, 1200))}</pre>` : `<p class="meta">REFUTED_RESULT ${escapeHtml(locale === "es" ? "no se ha ejecutado en la caja de arena." : "has not been produced by the sandbox for this record.")}</p>`}<p><a href="/c/${escapeHtml(c.id)}/package.zip">${escapeHtml(locale === "es" ? "Descargar el script" : "Download the script")}</a></p></section>
   ${replyBlock}
   ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
   <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
   <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
+  <p><img src="/img/c/${escapeHtml(c.id)}/og.png" alt="" width="600" height="315"></p>
   <p class="meta">${escapeHtml(tr("form_confidence"))}: <span class="num">${c.confidence ?? "—"}</span> · ${escapeHtml(tr("form_coi"))}: ${escapeHtml(c.coi_declaration)} · ${escapeHtml(tr("reputation"))}: <span class="num">${c.points_awarded}</span></p>
   <section><h2>${escapeHtml(tr("form_evidence"))}</h2><ul class="index">${data.links.map((l) => `<li><a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> <span class="meta">${escapeHtml(l.kind)}</span></li>`).join("")}</ul></section>
   ${prescreen}${rerun}
-  ${c.status === "verified" ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>
-    <p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
+  ${c.status === "verified" && data.zenodo ? `<form method="post" action="/c/${escapeHtml(c.id)}/zenodo"><button class="secondary" type="submit">${escapeHtml(tr("zenodo"))}</button><p class="meta">${escapeHtml(tr(data.zenodo === "queued_not_configured" ? "zenodo_queued" : "zenodo_note"))}</p></form>` : ""}
+  ${c.status === "verified" ? `<p><a href="/c/${escapeHtml(c.id)}/comment.md">${escapeHtml(tr("export_comment"))}</a></p>` : ""}
   ${review}
   <form class="inline-form" method="post" action="/report">
     <input type="hidden" name="target_type" value="critique">

@@ -162,7 +162,22 @@ describe("audit surface", () => {
       [now, now],
     );
     const page = await (await app.request(`${HOST}/c/c-hist`)).text();
-    expect(page).toContain("Computational Error Verified");
+    expect(page).toContain("Coding Discrepancy Verified");
+    expect(page).not.toContain("{retractions}");
+    const home = await (await app.request(`${HOST}/`)).text();
+    expect(home).not.toContain("npm run job:daily");
+    expect(home).not.toContain("{retractions}");
+    expect(home).toContain("Show the code that breaks the paper");
+    const headers = (await app.request(`${HOST}/device`)).headers;
+    expect(headers.get("x-frame-options")).toBe("DENY");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("strict-transport-security")).toContain("max-age");
+    const denied = await app.request(`${HOST}/api/v1/reviews`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ critique_id: "c-hist", decision: "verified", notes: "A member token must not verify." }),
+    });
+    expect(denied.status).toBe(403);
     expect(page).toContain("Author notification: pending");
     expect(page).toContain("Before and after");
     const image = await app.request(`${HOST}/img/c/c-hist/og.png`);

@@ -123,6 +123,34 @@ export function truncate(text: string, max: number): string {
   return `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
+/** Cut at the last sentence end that fits, so Open Graph text does not stop mid-sentence. */
+export function truncateSentence(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const slice = clean.slice(0, max);
+  const end = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("."), slice.lastIndexOf("? "), slice.lastIndexOf("! "));
+  if (end >= 40) return slice.slice(0, end + 1).trim();
+  return truncate(clean, max);
+}
+
+export function firstNumber(text: string): number | null {
+  const match = text.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const value = Number(match[0]);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function magnitudeLine(original: string, corrected: string, plain: string): string | null {
+  const from = firstNumber(original);
+  const to = firstNumber(corrected);
+  if (from === null || to === null || from <= 0 || to < 0 || to >= from) return null;
+  const pct = Math.round((1 - to / from) * 1000) / 10;
+  const direction = /direction survives|headline direction survives/i.test(`${plain} ${original} ${corrected}`)
+    ? "Direction survives. "
+    : "";
+  return `${direction}Magnitude falls ${pct}%, from ${from} to ${to}.`;
+}
+
 export function oneLineFlaw(flawLabel: string, original: string, corrected: string): string {
   const arrow = original && corrected ? `${truncate(original, 42)} → ${truncate(corrected, 42)}` : truncate(original || corrected, 80);
   return truncate(`${flawLabel}: ${arrow}`, 110);

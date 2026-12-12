@@ -66,6 +66,7 @@ export type PaperRow = {
   landing_url: string;
   is_retracted: number;
   is_fixture: number;
+  stress_test?: number;
   seen_citing_json: string;
   metadata_refreshed_at: string | null;
   created_by: string | null;

@@ -16,9 +16,9 @@ export async function applyMigrations(db: Db, files: MigrationSource[], now = ne
   }
   if (!stamped && usersReady) {
     for (const file of files) {
+      if (file.version >= "0007") continue;
       await db.run("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", [file.version, nowIso]);
     }
-    return;
   }
   for (const file of files) {
     await migrate(db, file.sql, file.version, nowIso);

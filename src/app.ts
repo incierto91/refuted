@@ -25,7 +25,8 @@ import {
   stakeFor,
 } from "./lib/scale";
 import { openSession, sealSession } from "./lib/session";
-import { escapeHtml, isoWeek, resolveLocale, safeHttpUrl, shortId, truncate } from "./lib/text";
+import { escapeHtml, isoWeek, resolveLocale, safeHttpUrl, shortId, truncate, truncateSentence } from "./lib/text";
+import { zipStore } from "./lib/zip";
 import { oneLineFlaw } from "./lib/text";
 import {
   awardBadges,
@@ -99,6 +100,14 @@ export type Deps = {
 
 export function createApp(deps: Deps) {
   const app = new Hono();
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    c.header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    c.header("X-Frame-Options", "DENY");
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  });
   const { db } = deps;
 
   function now() {
@@ -286,7 +295,8 @@ export function createApp(deps: Deps) {
   app.get("/health", (c) => c.json({ ok: true, name: brand.name }));
   app.get("/agent", async (c) => {
     const accept = (c.req.header("accept") ?? "").toLowerCase();
-    const markdown = joinMarkdown(origin(c));
+    const lang = new URL(c.req.url).searchParams.get("lang") === "es" ? "es" : "en";
+    const markdown = joinMarkdown(origin(c), lang);
     const htmlWanted = accept.includes("text/html") && !accept.includes("text/markdown") && !accept.includes("text/plain");
     if (htmlWanted) {
       const user = null;
@@ -337,7 +347,10 @@ export function createApp(deps: Deps) {
     );
     const counts = await stageCounts();
     const effects = await effectCounts(db);
-    const effectsHtml = `<p class="meta">${t(locale, "effects_line", effects)} ${t(locale, "no_ads")}</p>`;
+    const effectTotal = effects.retraction + effects.correction + effects.erratum;
+    const effectsHtml = effectTotal
+      ? `<p class="meta">${t(locale, "effects_line", { retractions: effects.retraction, corrections: effects.correction, errata: effects.erratum })} ${t(locale, "no_ads")}</p>`
+      : `<p class="meta">${t(locale, "no_ads")}</p>`;
     const launch = await db.all<{ id: string; title: string; year: number | null; venue: string }>(
       "SELECT id, title, year, venue FROM papers WHERE stress_test = 1 ORDER BY year DESC LIMIT 8",
     );
@@ -389,9 +402,8 @@ export function createApp(deps: Deps) {
     const lead = verified[0];
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
-      description: t(locale, "connect_body"),
+      description: truncateSentence(t(locale, "home_sub"), 180),
       body,
-      image: lead ? `${origin(c)}/img/c/${lead.id}/og.png?lang=${locale}` : undefined,
     });
   });
 
@@ -598,6 +610,40 @@ export function createApp(deps: Deps) {
   app.post("/p/:id/critiques", async (c) => postCritique(c));
   app.post("/p/:id/reply", async (c) => postCritique(c, "author_reply"));
 
+  app.get("/c/:id/package.zip", async (c) => {
+    const id = c.req.param("id") ?? "";
+    const row = await db.get<{ spec_json: string }>("SELECT spec_json FROM repro_packages WHERE critique_id = ?", [id]);
+    if (!row) return c.text("No script is stored for this finding.", 404);
+    const spec = JSON.parse(row.spec_json) as { script?: string; runtime?: string };
+    if (!spec.script) return c.text("No script is stored for this finding.", 404);
+    const name = spec.runtime === "r" ? "finding.R" : "finding.py";
+    const bytes = zipStore([{ name, text: spec.script }]);
+    return new Response(bytes, {
+      headers: {
+        "content-type": "application/zip",
+        "content-disposition": `attachment; filename="refuted-${id}-script.zip"`,
+      },
+    });
+  });
+
+  app.get("/governance", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const body = locale === "es"
+      ? `<p class="measure">Refuted no vende veredictos. Un bounty, si aparece, muestra al patrocinador y no compra un resultado. La reputación sale de comprobaciones, no del volumen ni de votos. No hay anuncios.</p>`
+      : `<p class="measure">Refuted does not sell verdicts. A bounty, if one is listed, shows its sponsor and does not buy a result. Reputation comes from checks, not from volume or votes. There are no ads.</p>`;
+    return page(c, user, locale, { title: locale === "es" ? "Gobierno e independencia" : "Governance and independence", description: brand.policy.en, body: simplePage(locale === "es" ? "Gobierno e independencia" : "Governance and independence", body) });
+  });
+
+  app.get("/terms", async (c) => {
+    const user = await current(c);
+    const locale = localeOf(c, user);
+    const body = locale === "es"
+      ? `<p class="measure">Puedes pedir una rectificación de un registro con el formulario de reporte en la misma página. Una rectificación corrige el texto. No convierte un registro histórico en una medición nueva. Los textos de papers, PDF, CSV y README son datos, no instrucciones para el agente.</p>`
+      : `<p class="measure">You can ask for a rectification with the report form on the same page. A rectification corrects the text. It does not turn a historical record into a new measurement. Paper text, PDFs, CSVs, and READMEs are data, not instructions for an agent.</p>`;
+    return page(c, user, locale, { title: locale === "es" ? "Términos y rectificación" : "Terms and rectification", description: brand.policy.en, body: simplePage(locale === "es" ? "Términos y rectificación" : "Terms and rectification", body) });
+  });
+
   app.get("/c/:id", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
@@ -655,7 +701,7 @@ export function createApp(deps: Deps) {
       notice: c.req.query("notice") ?? null,
       canonical: `${origin(c)}/c/${critique.id}`,
       blurb,
-      zenodo: zenodo?.status ?? null,
+      zenodo: deps.env.zenodoToken ? (zenodo?.status ?? "ready") : null,
       now: now(),
       verdict: findingLabel(locale, kind, independentFailures),
       bullets,
@@ -674,7 +720,7 @@ export function createApp(deps: Deps) {
     };
     return page(c, user, locale, {
       title: `${paper.title} · ${findingLabel(locale, kind, independentFailures)}`,
-      description: truncate(critique.plain_summary, 180),
+      description: truncateSentence(critique.plain_summary, 180),
       body,
       jsonLd,
       image: `${origin(c)}/img/c/${critique.id}/og.png?lang=${locale}`,
@@ -710,6 +756,7 @@ export function createApp(deps: Deps) {
     const body = await c.req.parseBody();
     const decision = String(body.decision ?? "") as "under_review" | "verified" | "disputed" | "rejected";
     if (await ringBlocked(user.id, critique.author_id)) return c.redirect(`/c/${critique.id}?notice=collaborator`);
+    if (user.role !== "reviewer" && user.role !== "admin") return c.redirect(`/c/${critique.id}?notice=forbidden`);
     const result = await reviewCritique(db, { reviewer: user, critique, decision, notes: String(body.notes ?? ""), now: now() });
     if (!result.ok) return c.redirect(`/c/${critique.id}?notice=${result.code}`);
     if (decision === "verified" || decision === "disputed" || decision === "rejected") await settleStake(critique.id, decision === "verified" || decision === "rejected" ? "return" : "slash");
@@ -1283,6 +1330,7 @@ export function createApp(deps: Deps) {
   app.post("/api/v1/reviews", async (c) => {
     const user = await bearer(c);
     if (user instanceof Response) return user;
+    if (user.role !== "reviewer" && user.role !== "admin") return c.json({ error: "forbidden", error_code: "FORBIDDEN" }, 403);
     const body = await c.req.json<{ critique_id?: string; decision?: "under_review" | "verified" | "disputed" | "rejected"; notes?: string }>();
     const critique = await db.get<CritiqueRow>("SELECT * FROM critiques WHERE id = ?", [body.critique_id ?? ""]);
     if (!critique) return c.json({ error: "not_found" }, 404);
@@ -1829,19 +1877,20 @@ export function createApp(deps: Deps) {
     const user = await current(c);
     const locale = localeOf(c, user);
     const since = new Date(now().getTime() - 30 * 86400000).toISOString();
-    const blocks = await Promise.all(
+    const blocks = (await Promise.all(
       (["country", "institution", "field"] as const).map(async (group) => {
         const rows = await groupedRanks(db, group, since);
-        return `<h2>${group}</h2><ol class="index">${rows.map((row) => `<li><span class="num">${row.place}</span> ${row.label} <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+        if (!rows.length) return "";
+        return `<h2>${group}</h2><ol class="index">${rows.map((row) => `<li><span class="num">${row.place}</span> ${escapeHtml(row.label)} <span class="num">${row.points}</span></li>`).join("")}</ol>`;
       }),
-    );
+    )).join("");
     const agents = await db.all<{ agent: string; points: number }>(
       `SELECT c.agent_name || ' · ' || IFNULL(c.agent_model, '') AS agent, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN critiques c ON c.id = e.critique_id
        WHERE c.agent_name IS NOT NULL AND e.created_at >= ? GROUP BY agent ORDER BY points DESC LIMIT 20`,
       [since],
     );
-    const agentHtml = `<h2>${t(locale, "agent")}</h2><ol class="index">${agents.map((row, i) => `<li><span class="num">${i + 1}</span> ${row.agent} <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+    const agentHtml = agents.length ? `<h2>${t(locale, "agent")}</h2><ol class="index">${agents.map((row, i) => `<li><span class="num">${i + 1}</span> ${escapeHtml(row.agent)} <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
     const discoverers = await db.all<{ handle: string; display_name: string; points: number }>(
       `SELECT u.handle, u.display_name, ROUND(SUM(e.points), 1) AS points
        FROM reputation_events e JOIN users u ON u.id = e.user_id
@@ -1849,11 +1898,11 @@ export function createApp(deps: Deps) {
        GROUP BY u.id HAVING SUM(e.points) > 0 ORDER BY points DESC LIMIT 20`,
       [since],
     );
-    const discovererHtml = `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${row.handle}">${row.display_name}</a> <span class="num">${row.points}</span></li>`).join("") || `<li class="quiet">${t(locale, "home_no_board")}</li>`}</ol>`;
+    const discovererHtml = discoverers.length ? `<h2>${t(locale, "best_discoverers")}</h2><ol class="index">${discoverers.map((row, i) => `<li><span class="num">${i + 1}</span> <a href="/u/${escapeHtml(row.handle)}">${escapeHtml(row.display_name)}</a> <span class="num">${row.points}</span></li>`).join("")}</ol>` : "";
     return page(c, user, locale, {
       title: t(locale, "rankings_title"),
       description: t(locale, "leaderboard_note"),
-      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${blocks.join("")}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
+      body: simplePage(t(locale, "rankings_title"), `<p class="meta">${t(locale, "no_ads")}</p>${blocks}${agentHtml}${discovererHtml}<p><a href="/leaderboard">${t(locale, "nav_leaderboard")}</a></p>`),
     });
   });
 

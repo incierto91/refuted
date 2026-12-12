@@ -16,7 +16,13 @@ export class LocalReproRunner implements ReproRunner {
     const dir = await mkdtemp(path.join(tmpdir(), "refuted-repro-"));
     try {
       for (const file of pkg.data) {
+        if (file.url && !file.content) {
+          return { ok: false, deferred: true, reason: "pending_sandbox", logs: `Input ${file.filename} is a URL plus SHA-256. It is not downloaded here.` };
+        }
         await writeFile(path.join(dir, file.filename), file.content, { encoding: "utf8" });
+      }
+      if (pkg.runtime === "r") {
+        return { ok: false, deferred: true, reason: "pending_sandbox", logs: "R packages run in the external sandbox image r-base:4.4-tidyverse, not in this process." };
       }
       await writeFile(path.join(dir, "critique.py"), pkg.script, { encoding: "utf8" });
       const exec = await runPython(dir);

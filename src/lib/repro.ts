@@ -6,10 +6,10 @@ const RESULT_MARKERS = ["REFUTED_RESULT", "NULLIUS_RESULT"] as const;
 
 export type ReproPackage = {
   kind: "script";
-  runtime: "python3";
+  runtime: "python3" | "r";
   image: string;
   script: string;
-  data: { filename: string; content: string }[];
+  data: { filename: string; content: string; url?: string; sha256?: string }[];
   claims: { original: NumericClaim; corrected: NumericClaim };
   mode?: "break" | "discovery";
   discoveryClaims?: { id: string; statement: string; value: number; tolerance: number; falsifier: string }[];
@@ -32,6 +32,7 @@ export interface ReproRunner {
 
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const BANNED = /\b(subprocess|socket|urllib|requests|ctypes|pty|os\.system|eval\(|exec\(|__import__|shutil|pickle)\b/;
+const ALLOWED_IMAGE = /^(python:3\.12-slim|r-base:4\.4-tidyverse)(@sha256:[a-f0-9]{64})?$/;
 
 export function assertsABreak(claims: ReproPackage["claims"]): boolean {
   const gap = Math.abs(claims.original.value - claims.corrected.value);
@@ -96,18 +97,26 @@ export function parseResultLine(stdout: string): { original?: number; corrected?
 export function validatePackage(input: unknown): { ok: true; pkg: ReproPackage } | { ok: false; reason: string } {
   if (!input || typeof input !== "object") return { ok: false, reason: "package_required" };
   const raw = input as Record<string, unknown>;
+  const runtime = raw.runtime === "r" ? "r" : "python3";
+  if (raw.runtime && runtime === "python3" && raw.runtime !== "python3") return { ok: false, reason: "bad_runtime" };
   const script = typeof raw.script === "string" ? raw.script : "";
   if (script.trim().length < 10) return { ok: false, reason: "script_required" };
   if (script.length > 60_000) return { ok: false, reason: "script_too_large" };
-  if (BANNED.test(script)) return { ok: false, reason: "script_rejected" };
+  if (runtime === "python3" && BANNED.test(script)) return { ok: false, reason: "script_rejected" };
   const dataIn = Array.isArray(raw.data) ? raw.data : [];
-  const data: { filename: string; content: string }[] = [];
+  const data: { filename: string; content: string; url?: string; sha256?: string }[] = [];
   let bytes = 0;
   for (const item of dataIn) {
     if (!item || typeof item !== "object") return { ok: false, reason: "bad_data_file" };
-    const filename = String((item as { filename?: string }).filename ?? "");
-    const content = String((item as { content?: string }).content ?? "");
+    const row = item as { filename?: string; content?: string; url?: string; sha256?: string };
+    const filename = String(row.filename ?? "");
     if (!FILE_NAME.test(filename)) return { ok: false, reason: "bad_data_filename" };
+    if (row.url) {
+      if (!/^https:\/\//.test(row.url) || !/^[a-f0-9]{64}$/i.test(String(row.sha256 ?? ""))) return { ok: false, reason: "missing_data_hash" };
+      data.push({ filename, content: "", url: row.url, sha256: String(row.sha256).toLowerCase() });
+      continue;
+    }
+    const content = String(row.content ?? "");
     bytes += content.length;
     if (bytes > 500_000) return { ok: false, reason: "data_too_large" };
     data.push({ filename, content });
@@ -122,10 +131,12 @@ export function validatePackage(input: unknown): { ok: true; pkg: ReproPackage }
   const tolO = typeof original.tolerance === "number" ? original.tolerance : 0;
   const tolC = typeof corrected.tolerance === "number" ? corrected.tolerance : 0;
   if (tolO < 0 || tolC < 0 || tolO > 1e6 || tolC > 1e6) return { ok: false, reason: "bad_tolerance" };
+  const image = typeof raw.image === "string" && raw.image.trim() ? raw.image.trim() : runtime === "r" ? "r-base:4.4-tidyverse" : "python:3.12-slim";
+  if (!ALLOWED_IMAGE.test(image)) return { ok: false, reason: "bad_image" };
   const pkg: ReproPackage = {
     kind: "script",
-    runtime: "python3",
-    image: typeof raw.image === "string" && raw.image.trim() ? raw.image.trim().slice(0, 200) : "python:3.12-slim",
+    runtime,
+    image,
     script,
     data,
     claims: {

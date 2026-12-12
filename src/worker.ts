@@ -5,7 +5,10 @@ import { brand, canonicalHostRedirect } from "./brand";
 import { createCrossref, createOpenAlex } from "./lib/openalex";
 import { CloudReproRunner } from "./runner/cloud";
 import { runDaily, ensureDemoUsers } from "./services/domain";
+import { MIGRATION_0007_SQL } from "./db/migration-0007";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
+
+const MIGRATIONS = [...WORKER_MIGRATIONS, { version: "0007", sql: MIGRATION_0007_SQL }];
 
 type Env = {
   DB: D1Like;
@@ -51,7 +54,7 @@ export default {
     if (!env.SESSION_SECRET) return new Response("SESSION_SECRET is not set", { status: 500 });
     const built = deps(env);
     if (!ready) {
-      ready = applyMigrations(built.db, WORKER_MIGRATIONS)
+      ready = applyMigrations(built.db, MIGRATIONS)
         .then(() => ensureDemoUsers(built.db, new Date()))
         .catch((error) => {
           ready = null;
@@ -71,7 +74,7 @@ export default {
     const built = deps(env);
     ctx.waitUntil(
       (async () => {
-        await applyMigrations(built.db, WORKER_MIGRATIONS);
+        await applyMigrations(built.db, MIGRATIONS);
         await runDaily(built.db, { openalex: built.openalex, crossref: built.crossref }, [...brand.watchFields], new Date());
       })(),
     );

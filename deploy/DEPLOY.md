@@ -19,21 +19,25 @@ curl -sS -X POST "https://api.cloudflare.com/client/v4/accounts/280c1842b6b08337
 
 Token permission: D1 Write. Copy `result.uuid` and put it in `metadata.json` at `bindings[0].id` (the binding named `DB`, type `d1`).
 
-## 2. Apply schema, then seed
+## 2. Apply schema, then seed, then the attribution update
+
+If this database already has the first six migrations and the seed, apply only `d1/0007_attribution.sql`. It is safe to run again. It adds the `@incierto91` profile, moves the two verified historical takedowns off `demo.contributor`, deletes the Bernanke wage-equation sentence from central claims, and stores the Gilardi script fragment. It does not mark Bloom, Doshi, Jordà, or Bernanke–Blanchard as verified.
+
+## 2b. Fresh database: schema, then seed
 
 `d1/schema.sql` is `migrations/0001_init.sql` through `0006_catalog.sql` in order. `d1/seed.sql` is the prototype data. The two verified takedowns in that file are:
 
 - `pnyzv3b8` — Reinhart and Rogoff, corrected by Herndon, Ash and Pollin (`−0.1` to `2.2`)
 - `jakvxq0d` — Gilardi, Alizadeh and Kubli, PNAS 2023 (`25.3` percentage points to at most `8.4`)
 
-Five `record_effects` rows are journal retractions. They are not takedowns and they are excluded from the home “newly verified” list. Bernanke and Blanchard carry the wage-equation claim (sum `0.771`, p_HAC `0.008` pre-COVID; sum `0.769`, p_HAC `0.003` full; price equation not rejected) and are not a verified takedown.
+Five `record_effects` rows are journal retractions. They are not takedowns. Bloom, Doshi, Jordà, and Bernanke–Blanchard stay open challenges. The wage-equation sentence is not a central claim. After `seed.sql`, apply `d1/0007_attribution.sql`.
 
 The query API takes one statement per call. This posts every statement in a file:
 
 ```bash
 ACCOUNT=280c1842b6b083371462e84c76de5a82
 DB_ID=REPLACE_WITH_D1_UUID
-python3 - "$ACCOUNT" "$DB_ID" d1/schema.sql d1/seed.sql << 'PY'
+python3 - "$ACCOUNT" "$DB_ID" d1/schema.sql d1/seed.sql d1/0007_attribution.sql << 'PY'
 import json, os, sys, urllib.request
 account, db_id, *files = sys.argv[1:]
 token = os.environ["CLOUDFLARE_API_TOKEN"]

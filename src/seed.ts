@@ -297,11 +297,8 @@ async function ensureClaim(paperId: string, statement: string) {
 
 const bernanke = await db.get<{ id: string }>("SELECT id FROM papers WHERE lower(doi) = lower(?)", ["10.1257/mac.20230195"]);
 if (bernanke) {
-  await ensureClaim(
-    bernanke.id,
-    "Wage-equation homogeneity is rejected in the final AEJ package (sum 0.771, p_HAC 0.008 pre-COVID; sum 0.769, p_HAC 0.003 on the full sample). The price equation is not rejected.",
-  );
-  console.log(`Bernanke–Blanchard package note at /p/${bernanke.id}`);
+  await db.run("DELETE FROM claims WHERE paper_id = ? AND statement LIKE 'Wage-equation homogeneity is rejected%'", [bernanke.id]);
+  console.log(`Bernanke–Blanchard stays an open challenge at /p/${bernanke.id}`);
 }
 
 const gilardiDoi = "10.1073/pnas.2305016120";
