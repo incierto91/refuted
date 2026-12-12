@@ -51,3 +51,27 @@ for (const node of copy) {
     }, 1600);
   });
 }
+
+function spotlightConnect() {
+  const card = document.getElementById("connect");
+  if (!card) return false;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.remove("spotlight");
+  void card.offsetWidth;
+  card.classList.add("spotlight");
+  const copyBtn = card.querySelector("[data-copy]");
+  if (copyBtn instanceof HTMLElement) copyBtn.focus({ preventScroll: true });
+  window.setTimeout(() => card.classList.remove("spotlight"), 1600);
+  return true;
+}
+for (const link of document.querySelectorAll('a[href$="#connect"]')) {
+  link.addEventListener("click", (event) => {
+    if (document.getElementById("connect")) {
+      event.preventDefault();
+      spotlightConnect();
+    }
+  });
+}
+if (location.hash === "#connect") {
+  window.setTimeout(spotlightConnect, 120);
+}

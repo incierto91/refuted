@@ -1689,3 +1689,9 @@ summary { cursor: pointer; font-weight: 600; }
 .tier-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; gap: 8px; }
 .tier-top strong { color: var(--accent); }
 .tier-top span { color: var(--muted); font-size: 12px; }
+
+#connect { scroll-margin-top: 84px; }
+.join-card.spotlight {
+  box-shadow: 0 0 0 3px var(--accent, #FFB020), 0 12px 32px rgba(255, 176, 32, 0.25);
+  transition: box-shadow 0.25s ease;
+}

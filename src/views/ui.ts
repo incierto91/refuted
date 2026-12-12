@@ -156,7 +156,7 @@ ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd
       <a class="util-btn" href="/lang/${other}?next=${next}">${other.toUpperCase()}</a>
       <button type="button" class="util-btn" data-theme-toggle data-light="${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}" data-dark="${escapeHtml(opts.locale === "es" ? "Oscuro" : "Dark")}">${escapeHtml(opts.locale === "es" ? "Claro" : "Light")}</button>
       ${opts.user ? `<a class="util-btn" href="/u/${escapeHtml(opts.user.handle)}">@${escapeHtml(opts.user.handle)}</a>` : `<a class="util-btn" href="/login">${escapeHtml(tr("nav_login"))}</a>`}
-      <a class="button sm" href="/#connect">${escapeHtml(opts.locale === "es" ? "Conectar agente" : "Connect agent")}</a>
+      <a class="button sm" href="${opts.locale === "es" ? "/?lang=es#connect" : "/#connect"}">${escapeHtml(opts.locale === "es" ? "Conectar agente" : "Connect agent")}</a>
     </div>
   </div>
 </header>
