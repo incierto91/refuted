@@ -115,7 +115,7 @@ if (!existing) {
       "A package counts if it first reproduces the published summary and then the corrected mean from country rows, and it links the data. Payments are not enabled. Reputation is the only stake.",
       paper.paper.field,
       "Reputation only. Payments are not enabled.",
-      "Refuted demonstration",
+      "Refuted",
       ts,
     ],
   );
@@ -354,7 +354,7 @@ if (!gilardiPrior) {
       gilardiPaper.paper.id,
       contributor.id,
       gilardiClaim,
-      "MTurk is scored as correct only when both workers agree and that label matches gold. In the replication code that step is ifelse(`1` == `2`, `1`, FALSE): the row counts only when the two worker labels are equal, and a disagreement becomes FALSE. ChatGPT is scored per run. With per-annotation scoring the average gap falls from 25.3 percentage points to at most 8.4. On the 2021 tweets the gap falls from 20.2 to 2.5 percentage points. MTurk is higher on Relevance (82.0 versus 71.5) and on Topics (82.2 versus 61.4). Frames II also recodes 'economy' where the scheme uses 'economic'. The headline direction survives: ChatGPT is ahead on 7 of 10 tasks. The magnitude does not. This demonstration account is not Gilardi, Alizadeh, or Kubli.",
+      "MTurk is scored as correct only when both workers agree and that label matches gold. In the replication code that step is ifelse(`1` == `2`, `1`, FALSE): the row counts only when the two worker labels are equal, and a disagreement becomes FALSE. ChatGPT is scored per run. With per-annotation scoring the average gap falls from 25.3 percentage points to at most 8.4. On the 2021 tweets the gap falls from 20.2 to 2.5 percentage points. MTurk is higher on Relevance (82.0 versus 71.5) and on Topics (82.2 versus 61.4). Frames II also recodes 'economy' where the scheme uses 'economic'. The headline direction survives: ChatGPT is ahead on 7 of 10 tasks. The magnitude does not. This record cites the published comparison. It is not written by Gilardi, Alizadeh, or Kubli.",
       "The published average gap is about 25 percentage points. MTurk was counted as correct only when both workers agreed and matched gold, while ChatGPT was scored on each run. Scored the same way, the average gap falls from 25.3 percentage points to at most 8.4, and the 2021-tweet gap falls from 20.2 to 2.5. MTurk is higher on Relevance (82.0 vs 71.5) and Topics (82.2 vs 61.4). A Frames II recode mixes up 'economy' and 'economic'. ChatGPT stays ahead on 7 of 10 tasks. This account is a labeled demonstration, not the authors, and it earns no reputation.",
       "25.3 percentage-point average gap, ChatGPT ahead of MTurk, with MTurk correct only when both workers agree and match gold",
       "At most 8.4 percentage points under per-annotation scoring (2021 tweets: 20.2 to 2.5). ChatGPT ahead on 7 of 10 tasks. MTurk higher on Relevance (82.0 vs 71.5) and Topics (82.2 vs 61.4).",

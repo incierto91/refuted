@@ -21,9 +21,9 @@ Token permission: D1 Write. Copy `result.uuid` and put it in `metadata.json` at 
 
 ## 2. Apply schema, then seed, then the attribution update
 
-Migration order on a fresh database: `d1/schema.sql` (0001 through 0006), `d1/seed.sql`, `d1/0007_attribution.sql`, `d1/0008_social.sql`, `d1/0009_audit.sql`, `d1/0010_operator_records.sql`, `d1/0011_retraction_numbers.sql`.
+Migration order on a fresh database: `d1/schema.sql` (0001 through 0006), `d1/seed.sql`, `d1/0007_attribution.sql`, `d1/0008_social.sql`, `d1/0009_audit.sql`, `d1/0010_operator_records.sql`, `d1/0011_retraction_numbers.sql`, `d1/0012_copy_cleanup.sql`.
 
-The live database `refuted-prod` already has schema, seed, and `0007` through `0010`. Apply `d1/0011_retraction_numbers.sql` only. It clears copied before/after numbers on the five publisher retractions. Do not reapply schema or seed.
+The live database `refuted-prod` already has schema, seed, and `0007` through `0011`. Apply `d1/0012_copy_cleanup.sql` only. It renames bounty `mcysky9t` sponsor to `Refuted` and removes `demonstration account` from Gilardi comment drafts. `original_result` and `corrected_result` are NOT NULL; cleared retractions store `''`, not NULL. Do not reapply schema or seed.
 
 `0008` creates follows, quotes, and notifications and refreshes the `@incierto91` profile. `0009` labels historical records, stores the four open-challenge claims, and sets the OpenAlex citation counts that were verified. Neither file uses a `LIKE` or `GLOB` pattern longer than 50 bytes.
 
@@ -43,9 +43,9 @@ The query API takes one statement per call. This posts every statement in a file
 ```bash
 ACCOUNT=280c1842b6b083371462e84c76de5a82
 DB_ID=d8a3fb8a-c3d4-4407-9c20-15468c26545d
-# Live database: d1/0011_retraction_numbers.sql
-# Fresh database: schema, seed, 0007, 0008, 0009, 0010, then 0011.
-python3 - "$ACCOUNT" "$DB_ID" d1/0011_retraction_numbers.sql << 'PY'
+# Live database: d1/0012_copy_cleanup.sql
+# Fresh database: schema, seed, 0007, 0008, 0009, 0010, 0011, then 0012.
+python3 - "$ACCOUNT" "$DB_ID" d1/0012_copy_cleanup.sql << 'PY'
 import json, os, sys, urllib.request
 account, db_id, *files = sys.argv[1:]
 token = os.environ["CLOUDFLARE_API_TOKEN"]

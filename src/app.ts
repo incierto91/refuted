@@ -105,6 +105,18 @@ export type Deps = {
 
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
+/** Hono's `/:param` pattern does not match a raw `/@handle` or `/%40handle` path. */
+export function profileFromAtPath(requestUrl: string): string | null {
+  const path = (requestUrl.replace(/^https?:\/\/[^/?#]+/i, "").split(/[?#]/)[0] || "/");
+  let decoded = path;
+  try { decoded = decodeURIComponent(path); } catch { decoded = path; }
+  const source = path.startsWith("/@") ? path : decoded.startsWith("/@") ? decoded : "";
+  if (!source.startsWith("/@")) return null;
+  const handle = source.slice(2).split("/")[0] ?? "";
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(handle)) return null;
+  return `/u/${handle}`;
+}
+
 function corsPath(pathname: string): boolean {
   return pathname === "/mcp" || pathname === "/openapi.json" || pathname.startsWith("/.well-known/") || pathname.startsWith("/api/v1/auth/");
 }
@@ -113,6 +125,9 @@ export function createApp(deps: Deps) {
   const app = new Hono();
   const validateHits = new Map<string, number[]>();
   app.use("*", async (c, next) => {
+    const requestUrl = c.req.raw?.url ?? c.req.url;
+    const profile = profileFromAtPath(requestUrl);
+    if (profile) return c.redirect(profile, 301);
     const pathname = new URL(c.req.url).pathname;
     const allowCors = corsPath(pathname);
     if (allowCors && c.req.method === "OPTIONS") {
@@ -815,6 +830,8 @@ export function createApp(deps: Deps) {
       showComparison,
       authorState,
       replies,
+      recordKind: kind === "retracted" ? "retracted" : kind === "historical" ? "historical" : "open",
+      noticeUrl: links.find((link) => /retract/i.test(link.label))?.url ?? "",
     });
     const jsonLd = {
       "@context": "https://schema.org",
@@ -1061,7 +1078,6 @@ export function createApp(deps: Deps) {
   });
 
   app.get("/explore", (c) => c.redirect("/search", 301));
-  app.get("/@:handle", (c) => c.redirect(`/u/${c.req.param("handle")}`, 301));
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
@@ -1837,16 +1853,19 @@ export function createApp(deps: Deps) {
       const paper = critique ? await db.get<PaperRow>("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : undefined;
       const author = critique ? await db.get<UserRow>("SELECT * FROM users WHERE id = ?", [critique.author_id]) : undefined;
       if (!critique || !paper || !author) return new Response("not found", { status: 404 });
+      const retracted = await db.get("SELECT 1 AS n FROM record_effects WHERE critique_id = ? AND kind = 'retraction'", [critique.id]);
+      const cardKind = findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures: 0, retracted: Boolean(retracted) });
+      const pair = critique.original_result.trim() && critique.corrected_result.trim() ? `${critique.original_result} → ${critique.corrected_result}` : "";
       return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
         tagline: t(locale, "tagline"),
-        kicker: `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
+        kicker: cardKind === "retracted" ? (locale === "es" ? "Retractado por la editorial" : "Retracted by publisher") : cardKind === "historical" ? (locale === "es" ? "Registro histórico" : "Historical record") : `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
         title: paper.title,
         claim: critique.targeted_claim,
-        flaw: `Paper says ${critique.original_result} vs corrected ${critique.corrected_result}`,
-        evidence: findingLabel(locale, findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures: 0 }), 0),
+        flaw: pair || (cardKind === "retracted" ? "Retracted by publisher" : cardKind === "historical" ? "Historical record" : critique.flaw_type),
+        evidence: findingLabel(locale, cardKind, 0),
         status: statusLabel(locale, critique.status),
         statusKey: critique.status,
         handle: `${author.handle}${critique.agent_model ? " " + critique.agent_model : ""}`,

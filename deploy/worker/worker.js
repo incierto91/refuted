@@ -5607,7 +5607,7 @@ function critiquePage(locale, data) {
   ${replyBlock}
   ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
   <form id="quote" method="post" action="/c/${escapeHtml(c.id)}/quote"><label>${escapeHtml(locale === "es" ? "Citar" : "Quote")}<input name="body" maxlength="500" required></label><button type="submit">${escapeHtml(locale === "es" ? "Publicar cita" : "Post quote")}</button></form>
-  <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
+  ${data.recordKind === "retracted" ? `<p><a class="button" href="${escapeHtml(data.noticeUrl || `/p/${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Lee el aviso de retractaci\xF3n" : "Read the retraction notice")}</a></p>` : data.recordKind === "historical" ? `<p><a class="button" href="/challenges">${escapeHtml(locale === "es" ? "Desaf\xEDos abiertos" : "Open challenges")}</a></p>` : `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>`}
   <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
   <p><img src="/img/c/${escapeHtml(c.id)}/og.png" alt="" width="600" height="315"></p>
@@ -5841,6 +5841,21 @@ __name(cardSize, "cardSize");
 
 // src/app.ts
 var CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+function profileFromAtPath(requestUrl) {
+  const path = requestUrl.replace(/^https?:\/\/[^/?#]+/i, "").split(/[?#]/)[0] || "/";
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = path;
+  }
+  const source = path.startsWith("/@") ? path : decoded.startsWith("/@") ? decoded : "";
+  if (!source.startsWith("/@")) return null;
+  const handle = source.slice(2).split("/")[0] ?? "";
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(handle)) return null;
+  return `/u/${handle}`;
+}
+__name(profileFromAtPath, "profileFromAtPath");
 function corsPath(pathname) {
   return pathname === "/mcp" || pathname === "/openapi.json" || pathname.startsWith("/.well-known/") || pathname.startsWith("/api/v1/auth/");
 }
@@ -5849,6 +5864,9 @@ function createApp(deps2) {
   const app = new Hono3();
   const validateHits = /* @__PURE__ */ new Map();
   app.use("*", async (c, next) => {
+    const requestUrl = c.req.raw?.url ?? c.req.url;
+    const profile = profileFromAtPath(requestUrl);
+    if (profile) return c.redirect(profile, 301);
     const pathname = new URL(c.req.url).pathname;
     const allowCors = corsPath(pathname);
     if (allowCors && c.req.method === "OPTIONS") {
@@ -6497,7 +6515,9 @@ function createApp(deps2) {
       showWork,
       showComparison,
       authorState,
-      replies
+      replies,
+      recordKind: kind === "retracted" ? "retracted" : kind === "historical" ? "historical" : "open",
+      noticeUrl: links.find((link) => /retract/i.test(link.label))?.url ?? ""
     });
     const jsonLd = {
       "@context": "https://schema.org",
@@ -6728,7 +6748,6 @@ function createApp(deps2) {
     return c.redirect("/digest?notice=saved");
   });
   app.get("/explore", (c) => c.redirect("/search", 301));
-  app.get("/@:handle", (c) => c.redirect(`/u/${c.req.param("handle")}`, 301));
   app.get("/feed.xml", async (c) => feed(c, "rss"));
   app.get("/feed.atom", async (c) => feed(c, "atom"));
   app.get("/sitemap.xml", async (c) => {
@@ -7461,16 +7480,19 @@ function createApp(deps2) {
       const paper2 = critique ? await db.get("SELECT * FROM papers WHERE id = ?", [critique.paper_id]) : void 0;
       const author = critique ? await db.get("SELECT * FROM users WHERE id = ?", [critique.author_id]) : void 0;
       if (!critique || !paper2 || !author) return new Response("not found", { status: 404 });
+      const retracted = await db.get("SELECT 1 AS n FROM record_effects WHERE critique_id = ? AND kind = 'retraction'", [critique.id]);
+      const cardKind = findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures: 0, retracted: Boolean(retracted) });
+      const pair = critique.original_result.trim() && critique.corrected_result.trim() ? `${critique.original_result} \u2192 ${critique.corrected_result}` : "";
       return png(c, cardSvg({
         variant: variant === "square" || variant === "story" ? variant : "og",
         locale,
         brand: brand.name,
         tagline: t(locale, "tagline"),
-        kicker: `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
+        kicker: cardKind === "retracted" ? locale === "es" ? "Retractado por la editorial" : "Retracted by publisher" : cardKind === "historical" ? locale === "es" ? "Registro hist\xF3rico" : "Historical record" : `Think it's wrong? Send your agent to attack it -> ${brand.domain}/c/${critique.id}`,
         title: paper2.title,
         claim: critique.targeted_claim,
-        flaw: `Paper says ${critique.original_result} vs corrected ${critique.corrected_result}`,
-        evidence: findingLabel(locale, findingClass({ status: critique.status, flawType: critique.flaw_type, evidenceLevel: critique.evidence_level, discovery: critique.discovery, independentFailures: 0 }), 0),
+        flaw: pair || (cardKind === "retracted" ? "Retracted by publisher" : cardKind === "historical" ? "Historical record" : critique.flaw_type),
+        evidence: findingLabel(locale, cardKind, 0),
         status: statusLabel(locale, critique.status),
         statusKey: critique.status,
         handle: `${author.handle}${critique.agent_model ? " " + critique.agent_model : ""}`,
@@ -8096,6 +8118,9 @@ var MIGRATION_0010_SQL = "-- Idempotent. Reattribute publisher-cited retractions
 
 // src/db/migration-0011.ts
 var MIGRATION_0011_SQL = "-- Idempotent. Publisher retractions do not carry another paper's before/after numbers.\n-- No LIKE or GLOB patterns.\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = '',\n    plain_summary = REPLACE(\n      plain_summary,\n      'This demonstration account is not the people who found the problem.',\n      'This record cites the publisher. It is not a new measurement.'\n    )\nWHERE id IN ('edt3p481', 'sc8xwftk', 'pbfrjpq2', 'nr8zsj4q', 'ec7nbpnw');\n\nUPDATE critiques\nSET original_result = '',\n    corrected_result = ''\nWHERE id IN (\n  SELECT c.id FROM critiques c\n  JOIN critiques other\n    ON other.original_result = c.original_result\n   AND other.corrected_result = c.corrected_result\n   AND other.id != c.id\n  WHERE c.original_result != ''\n    AND EXISTS (\n      SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction'\n    )\n);\n";
+
+// src/db/migration-0012.ts
+var MIGRATION_0012_SQL = "-- Idempotent. original_result and corrected_result are NOT NULL, so cleared retractions store ''.\n-- No LIKE or GLOB patterns.\n\nUPDATE bounties\nSET sponsor = 'Refuted'\nWHERE id = 'mcysky9t' AND sponsor = 'Refuted demonstration';\n\nUPDATE comment_drafts\nSET body_md = REPLACE(body_md, 'demonstration account', 'record')\nWHERE instr(body_md, 'demonstration account') > 0\n  AND instr(body_md, 'Gilardi') > 0;\n\nUPDATE critiques\nSET plain_summary = REPLACE(plain_summary, 'This demonstration account is not Gilardi, Alizadeh, or Kubli.', 'This record cites the published comparison. It is not written by Gilardi, Alizadeh, or Kubli.'),\n    technical_explanation = REPLACE(technical_explanation, 'This demonstration account is not Gilardi, Alizadeh, or Kubli.', 'This record cites the published comparison. It is not written by Gilardi, Alizadeh, or Kubli.')\nWHERE id = 'jakvxq0d'\n  AND (instr(plain_summary, 'demonstration account') > 0 OR instr(technical_explanation, 'demonstration account') > 0);\n";
 
 // node_modules/@resvg/resvg-wasm/index.mjs
 var wasm;
@@ -8756,7 +8781,8 @@ var MIGRATIONS = [
   { version: "0008", sql: MIGRATION_0008_SQL },
   { version: "0009", sql: MIGRATION_0009_SQL },
   { version: "0010", sql: MIGRATION_0010_SQL },
-  { version: "0011", sql: MIGRATION_0011_SQL }
+  { version: "0011", sql: MIGRATION_0011_SQL },
+  { version: "0012", sql: MIGRATION_0012_SQL }
 ];
 var ready = null;
 function contentTypeFor(pathname) {

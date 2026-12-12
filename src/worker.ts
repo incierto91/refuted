@@ -10,6 +10,7 @@ import { MIGRATION_0008_SQL } from "./db/migration-0008";
 import { MIGRATION_0009_SQL } from "./db/migration-0009";
 import { MIGRATION_0010_SQL } from "./db/migration-0010";
 import { MIGRATION_0011_SQL } from "./db/migration-0011";
+import { MIGRATION_0012_SQL } from "./db/migration-0012";
 import { ensureResvg, renderSvgPng } from "./share/raster-worker";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { WORKER_MIGRATIONS } from "./worker-migrations";
@@ -21,6 +22,7 @@ const MIGRATIONS = [
   { version: "0009", sql: MIGRATION_0009_SQL },
   { version: "0010", sql: MIGRATION_0010_SQL },
   { version: "0011", sql: MIGRATION_0011_SQL },
+  { version: "0012", sql: MIGRATION_0012_SQL },
 ];
 
 type Env = {

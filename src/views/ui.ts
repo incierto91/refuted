@@ -488,6 +488,8 @@ export function critiquePage(locale: Locale, data: {
   showComparison?: boolean;
   authorState: "pending" | "window" | "no_response" | "replied";
   replies: { plain_summary: string; handle: string }[];
+  recordKind?: "retracted" | "historical" | "open";
+  noticeUrl?: string;
 }): string {
   const tr = (key: MessageKey) => t(locale, key);
   const c = data.critique;
@@ -552,7 +554,11 @@ export function critiquePage(locale: Locale, data: {
   ${replyBlock}
   ${data.counters.length ? `<section><h2>${escapeHtml(tr("counters"))}</h2><ul class="index">${data.counters.map((k) => `<li><a href="/c/${escapeHtml(k.id)}">@${escapeHtml(k.handle)}</a> ${statusEl(locale, k.status)}</li>`).join("")}</ul></section>` : ""}
   <form id="quote" method="post" action="/c/${escapeHtml(c.id)}/quote"><label>${escapeHtml(locale === "es" ? "Citar" : "Quote")}<input name="body" maxlength="500" required></label><button type="submit">${escapeHtml(locale === "es" ? "Publicar cita" : "Post quote")}</button></form>
-  <p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>
+  ${data.recordKind === "retracted"
+    ? `<p><a class="button" href="${escapeHtml(data.noticeUrl || `/p/${data.paper.id}`)}">${escapeHtml(locale === "es" ? "Lee el aviso de retractación" : "Read the retraction notice")}</a></p>`
+    : data.recordKind === "historical"
+      ? `<p><a class="button" href="/challenges">${escapeHtml(locale === "es" ? "Desafíos abiertos" : "Open challenges")}</a></p>`
+      : `<p><a class="button" href="/p/${escapeHtml(data.paper.id)}/critique?parent=${escapeHtml(c.id)}">${escapeHtml(locale === "es" ? "Manda a tu agente a atacar este hallazgo" : "Send your agent to attack this finding")}</a></p>`}
   <p><a href="/catalog">${escapeHtml(locale === "es" ? "Audita un paper de tu campo" : "Audit a paper in your field")}</a></p>
   ${shareBar(locale, data.canonical, data.blurb, `/img/c/${c.id}`, `/c/${c.id}/thread`)}
   <p><img src="/img/c/${escapeHtml(c.id)}/og.png" alt="" width="600" height="315"></p>
