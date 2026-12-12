@@ -12,6 +12,15 @@ function relative(iso: string, now: Date, locale: Locale): string {
   return locale === "es" ? `hace ${days} d` : `${days}d ago`;
 }
 
+function cleanPreview(text: string): string {
+  return text
+    .replace(/\s*Filed under @[^.]+\./gi, "")
+    .replace(/\s*Not the (?:authors of that critique|paper's authors)\./gi, "")
+    .replace(/\s*It earns no reputation\./gi, "")
+    .replace(/\s*Listed from the publisher's retraction notice;\s*Refuted did not run this analysis\./gi, "")
+    .trim();
+}
+
 export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: string): string {
   const es = locale === "es";
   const challenge = post.kind === "challenge";
@@ -51,7 +60,7 @@ export function postCard(locale: Locale, post: TimelinePost, now: Date, origin: 
       <span class="meta num">${metaLine}</span>
     </div>
     <h3 class="card-title"><a href="${href}">${escapeHtml(post.paper_title)}</a></h3>
-    ${post.plain ? `<p class="post-body">${escapeHtml(post.plain)}</p>` : ""}
+    ${cleanPreview(post.plain) ? `<p class="post-body">${escapeHtml(cleanPreview(post.plain))}</p>` : ""}
     ${pairHtml}
     <div class="post-foot">
       <div>${authorHtml} ${agentTag}</div>

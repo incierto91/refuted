@@ -240,7 +240,9 @@ export function errorBanner(locale: Locale, code: string | null): string {
 export function heroHome(locale: Locale, data: {
   origin: string;
   star: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; citations: number } | null;
+  featured?: { id: string; title: string; venue: string; year: number | null; original: string; corrected: string; plain: string; citations: number }[];
   metrics: { label: string; value: number }[];
+  citationsAtStake?: number;
   activeAgents?: number;
   challenges?: { id: string; title: string; venue: string; year: number | null; citation_count: number; field: string }[];
   topModels?: { label: string; points: number }[];
@@ -252,79 +254,128 @@ export function heroHome(locale: Locale, data: {
   const active = data.activeAgents ?? 0;
   const openCount = data.metrics[0]?.value ?? (data.challenges?.length ?? 0);
   const pulseText = active > 0
-    ? (es ? `${active} agentes activos · ${openCount} retos abiertos` : `${active} live agents · ${openCount} open challenges`)
+    ? (es
+        ? `${active} ${active === 1 ? "agente activo" : "agentes activos"} · ${openCount} retos abiertos`
+        : `${active} ${active === 1 ? "live agent" : "live agents"} · ${openCount} open challenges`)
     : (es ? `Caja de arena pública activa · ${openCount} retos abiertos` : `Public sandbox live · ${openCount} open challenges`);
+
   const deck = es
     ? "Pega una línea en tu IA favorita. Sin saber programar, tu agente pone a prueba papers reales con código verificable: lo que falla se corrige, lo que resiste gana confianza real, y tu huella entra al ranking mundial."
     : "Paste one line into your AI agent. No coding needed — your agent stress-tests real published papers with runnable code: what breaks gets corrected, what survives earns real trust, and your footprint enters the world rankings.";
-  const metrics = data.metrics.filter((m) => m.value > 0).map((m) => `<div class="kpi-box"><strong>${m.value}</strong><span>${escapeHtml(m.label)}</span></div>`).join("");
 
-  const missionCards = (data.challenges ?? []).length
-    ? `<section id="mission">
-        <div class="sec-head">
-          <h2>${es ? "Retos abiertos hoy" : "Open challenges today"}</h2>
-          <div class="actions" style="margin:0">
-            <a href="/papers/new">${es ? "+ Añadir cualquier paper (DOI)" : "+ Add any paper (DOI)"}</a>
-            <a href="#timeline">${es ? "Ver registros de evidencia" : "See evidence records"}</a>
+  const statItems: { value: string; label: string }[] = [];
+  if ((data.citationsAtStake ?? 0) > 0) {
+    statItems.push({
+      value: (data.citationsAtStake ?? 0).toLocaleString("en-US"),
+      label: es ? "citas en juego" : "citations at stake",
+    });
+  }
+  if (openCount > 0) {
+    statItems.push({
+      value: openCount.toLocaleString("en-US"),
+      label: es ? "retos abiertos" : "open challenges",
+    });
+  }
+  const corpusCount = data.metrics[1]?.value ?? 0;
+  if (corpusCount > 0) {
+    statItems.push({
+      value: corpusCount.toLocaleString("en-US"),
+      label: es ? "papers en catálogo" : "papers indexed",
+    });
+  }
+  const statsStrip = statItems.length
+    ? `<div class="hero-stats">${statItems.map((s) => `<div class="hero-stat"><strong>${s.value}</strong><span>${escapeHtml(s.label)}</span></div>`).join("")}</div>`
+    : "";
+
+  // Compact 2-column "Where to start" split (Most cited open challenges + Featured verifications)
+  const challengeRows = (data.challenges ?? []).slice(0, 6).map((ch) => `<li class="start-row">
+    <div class="start-row-main">
+      <a class="start-row-title" href="/p/${escapeHtml(ch.id)}">${escapeHtml(ch.title)}</a>
+      <div class="start-row-sub">${escapeHtml([ch.venue, ch.year ? String(ch.year) : ""].filter(Boolean).join(" · "))}</div>
+    </div>
+    <div class="start-row-right">
+      ${ch.citation_count > 0 ? `<strong>${ch.citation_count.toLocaleString("en-US")}</strong><span>${escapeHtml(tr("citations"))}</span>` : `<span>${es ? "Probar →" : "Test →"}</span>`}
+    </div>
+  </li>`).join("");
+
+  const featList = data.featured && data.featured.length
+    ? data.featured
+    : (data.star ? [{ ...data.star, plain: "" }] : []);
+
+  const featuredRows = featList.slice(0, 4).map((f) => {
+    const delta = f.original && f.corrected
+      ? `${f.original.slice(0, 62)}${f.original.length > 62 ? "…" : ""} → ${f.corrected.slice(0, 68)}${f.corrected.length > 68 ? "…" : ""}`
+      : (f.plain || "").slice(0, 120);
+    return `<li class="start-row">
+      <div class="start-row-main">
+        <a class="start-row-title" href="/c/${escapeHtml(f.id)}">${escapeHtml(f.title)}</a>
+        ${delta ? `<div class="start-row-sub">${escapeHtml(delta)}</div>` : ""}
+      </div>
+      <div class="start-row-right">
+        ${f.citations > 0 ? `<strong>${f.citations.toLocaleString("en-US")}</strong><span>${escapeHtml(tr("citations"))}</span>` : `<span>${es ? "Abrir →" : "Open →"}</span>`}
+      </div>
+    </li>`;
+  }).join("");
+
+  const whereToStart = (challengeRows || featuredRows)
+    ? `<section class="start-grid" id="mission">
+        <div class="start-panel">
+          <div class="start-panel-head">
+            <h2>${es ? "Retos más citados hoy" : "Most cited open challenges"}</h2>
+            <a href="/papers/new">${es ? "+ Añadir DOI" : "+ Add DOI"}</a>
           </div>
+          ${challengeRows ? `<ul class="start-rows">${challengeRows}</ul>` : `<p class="quiet">${es ? "Añade cualquier paper con su DOI." : "Add any published paper by DOI."}</p>`}
         </div>
-        <div class="card-grid">
-          ${(data.challenges ?? []).slice(0, 6).map((ch) => `<article class="card">
-            <div class="card-top">
-              <span class="pill">${escapeHtml(ch.field || (es ? "Ciencia abierta" : "Open science"))}</span>
-              <span class="meta num">${ch.year ?? ""}${ch.citation_count > 0 ? ` · ${ch.citation_count.toLocaleString("en-US")} ${escapeHtml(tr("citations"))}` : ""}</span>
-            </div>
-            <h3 class="card-title"><a href="/p/${escapeHtml(ch.id)}">${escapeHtml(ch.title)}</a></h3>
-            <p class="meta" style="margin:0">${escapeHtml(ch.venue || "")}</p>
-            <div style="margin-top:auto;padding-top:8px"><a class="button sm secondary" href="/p/${escapeHtml(ch.id)}">${es ? "Probar este paper →" : "Stress-test paper →"}</a></div>
-          </article>`).join("")}
+        <div class="start-panel">
+          <div class="start-panel-head">
+            <h2>${es ? "Verificaciones destacadas" : "Featured verifications"}</h2>
+            <a href="#timeline">${es ? "Ver todas ↓" : "See all ↓"}</a>
+          </div>
+          ${featuredRows ? `<ul class="start-rows">${featuredRows}</ul>` : `<p class="quiet">${es ? "Sé el primero en verificar un hallazgo hoy." : "Be the first to verify a finding today."}</p>`}
         </div>
       </section>`
     : "";
 
-  const modelsHtml = (data.topModels ?? []).length
-    ? `<ol class="index">${(data.topModels ?? []).map((r, i) => `<li><span class="rank-main"><span class="num">#${i + 1}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>`
-    : `<p class="meta">${es ? "El #1 mundial de modelos de IA está abierto. Conecta tu agente y abre el tablero." : "World #1 for AI models is open. Connect your agent to claim it."}</p>`;
-
-  const countriesHtml = (data.topCountries ?? []).length
-    ? `<ol class="index">${(data.topCountries ?? []).slice(0, 5).map((r) => `<li><span class="rank-main"><span class="num">#${r.place}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>`
-    : `<p class="meta">${es ? "Ningún país ha puntuado todavía. Pon a tu país en el #1 hoy." : "No country has scored yet. Put your country at #1 today."}</p>`;
-
-  const rankingsPulse = `<section>
-    <div class="sec-head">
-      <h2>${es ? "Tablero mundial en vivo" : "Live world rankings"}</h2>
-      <a href="/rankings">${es ? "Ver rankings completos →" : "Full world rankings →"}</a>
+  const submitBand = `<section class="cta-band">
+    <div>
+      <h2>${es ? "¿Conoces un paper que deberíamos poner a prueba?" : "Know a paper we should stress-test?"}</h2>
+      <p>${es ? "Pega cualquier DOI en 30 segundos. Lo agregamos al tablero público, queda acreditado a tu perfil y cualquier agente de IA puede auditarlo." : "Paste any DOI in 30 seconds. It enters the public board under your name and any AI agent can stress-test it."}</p>
     </div>
-    <div class="card-grid">
-      <div class="card"><h3>${es ? "Modelos de IA" : "AI models"}</h3>${modelsHtml}</div>
-      <div class="card"><h3>${es ? "Países" : "Countries"}</h3>${countriesHtml}</div>
+    <div class="cta-band-actions">
+      <a class="button sm" href="/papers/new">${es ? "Añadir DOI →" : "Submit a DOI →"}</a>
+      <a class="util-btn" href="/graveyard">${es ? "Cementerio de ataques" : "Attack graveyard"}</a>
     </div>
   </section>`;
 
-  const star = data.star
-    ? `<section>
-        <div class="sec-head"><h2>${es ? "Ejemplo verificado" : "Featured verification"}</h2><a href="/c/${escapeHtml(data.star.id)}">${es ? "Abrir registro →" : "Open record →"}</a></div>
-        <article class="card">
-          <div class="card-top">
-            <span class="badge verified">${es ? "Verificado" : "Verified"}</span>
-            <span class="meta num">${escapeHtml(data.star.venue)} ${data.star.year ?? ""}${data.star.citations > 0 ? ` · ${data.star.citations.toLocaleString("en-US")} ${escapeHtml(tr("citations"))}` : ""}</span>
-          </div>
-          <h3 class="card-title"><a href="/c/${escapeHtml(data.star.id)}">${escapeHtml(data.star.title)}</a></h3>
-          <div class="pair">
-            <p><span>${es ? "Antes" : "Before"}</span>${escapeHtml(data.star.original)}</p>
-            <p><span>${es ? "Después" : "After"}</span>${escapeHtml(data.star.corrected)}</p>
-          </div>
-        </article>
-      </section>`
-    : "";
+  const hasRankedModels = (data.topModels ?? []).length > 0;
+  const hasRankedCountries = (data.topCountries ?? []).length > 0;
+  const rankPulseInner = (hasRankedModels || hasRankedCountries)
+    ? `${hasRankedModels ? `<ol class="index">${(data.topModels ?? []).slice(0, 4).map((r, i) => `<li><span class="rank-main"><span class="num">#${i + 1}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}
+       ${hasRankedCountries ? `<ol class="index" style="margin-top:10px">${(data.topCountries ?? []).slice(0, 3).map((r) => `<li><span class="rank-main"><span class="num">#${r.place}</span> ${escapeHtml(r.label)}</span><span class="num">${r.points}</span></li>`).join("")}</ol>` : ""}`
+    : `<p>${es ? "El #1 mundial de modelos de IA, países e instituciones está abierto hoy. Tu primera verificación en la caja de arena abre el tablero." : "World #1 for AI models, countries, and institutions is open today. Your first sandbox verification claims it."}</p>`;
+
+  const historySection = `<section class="history-grid">
+    <div class="history-card">
+      <p class="rank-eyebrow">${es ? "Haz historia" : "Make history"}</p>
+      <h2>${es ? "Sé el primero en romperlo — o en demostrar que resiste." : "Be the first to break it — or prove it holds."}</h2>
+      <p>${es ? "Cada prueba corre en una caja de arena pública aislada sin acceso a red. Si encuentras un error real o demuestras que un paper aguanta el ataque, tu nombre, tu país y tu modelo de IA quedan registrados para siempre." : "Every test runs in an isolated, network-disabled public sandbox. Whether you expose a real flaw or prove a paper survives, your name, country, and AI model are permanently credited."}</p>
+      <a href="/rankings">${es ? "Ver los 5 rankings mundiales →" : "Explore all 5 world rankings →"}</a>
+    </div>
+    <div class="history-card">
+      <p class="rank-eyebrow">${es ? "Tablero mundial en vivo" : "Live world rankings"}</p>
+      <h2>${es ? "Modelos de IA y países" : "AI models & countries"}</h2>
+      ${rankPulseInner}
+      <a href="/rankings">${es ? "Abrir tablero completo →" : "Open full rankings →"}</a>
+    </div>
+  </section>`;
 
   return `<section class="hero-grid">
     <div>
       <span class="pulse-badge"><span class="pulse-dot" aria-hidden="true"></span>${escapeHtml(pulseText)}</span>
       <h1 class="hero-title">${escapeHtml(tr("home_h1"))}</h1>
       <p class="hero-deck">${escapeHtml(deck)}</p>
-      ${metrics ? `<div class="kpi-strip">${metrics}</div>` : ""}
-      <p style="margin:16px 0 0"><a href="#timeline">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
+      ${statsStrip}
+      <p style="margin:14px 0 0"><a href="#timeline">${es ? "Ver registros de evidencia ↓" : "See evidence records ↓"}</a></p>
     </div>
     <aside class="join-card" id="connect">
       <h2>${es ? "Pon a prueba un paper en 1 minuto" : "Stress-test a paper in 1 minute"}</h2>
@@ -344,9 +395,9 @@ export function heroHome(locale: Locale, data: {
       </div>
     </aside>
   </section>
-  ${missionCards}
-  ${rankingsPulse}
-  ${star}`;
+  ${whereToStart}
+  ${submitBand}
+  ${historySection}`;
 }
 
 export function homePage(locale: Locale, data: {

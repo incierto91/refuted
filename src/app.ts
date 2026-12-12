@@ -397,15 +397,17 @@ export function createApp(deps: Deps) {
   app.get("/", async (c) => {
     const user = await current(c);
     const locale = localeOf(c, user);
-    const effects = await effectCounts(db);
-    const effectTotal = effects.retraction + effects.correction + effects.erratum;
-    const effectsHtml = effectTotal
-      ? `<p class="meta">${t(locale, "effects_line", { retractions: effects.retraction, corrections: effects.correction, errata: effects.erratum })} ${t(locale, "no_ads")}</p>`
-      : `<p class="meta">${t(locale, "no_ads")}</p>`;
     const challenges = await db.all<{ id: string; title: string; venue: string; year: number | null; citation_count: number; field: string }>(
       `SELECT id, title, venue, year, citation_count, field FROM papers WHERE stress_test = 1 AND is_fixture = 0
        AND NOT EXISTS (SELECT 1 FROM critiques c WHERE c.paper_id = papers.id AND c.status = 'verified' AND c.kind = 'critique')
-       ORDER BY citation_count DESC LIMIT 5`,
+       ORDER BY citation_count DESC LIMIT 6`,
+    );
+    const citationsRow = await db.get<{ n: number }>("SELECT COALESCE(SUM(citation_count), 0) AS n FROM papers WHERE is_fixture = 0");
+    const featuredRows = await db.all<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; plain_summary: string; citation_count: number }>(
+      `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, c.plain_summary, p.citation_count
+       FROM critiques c JOIN papers p ON p.id = c.paper_id
+       WHERE c.status = 'verified' AND c.kind = 'critique' AND p.is_fixture = 0
+       ORDER BY CASE WHEN c.original_result != '' AND c.corrected_result != '' THEN 0 ELSE 1 END, p.citation_count DESC LIMIT 4`,
     );
     const activeLeaseRow = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE expires_at > ?", [now().toISOString()]);
     const activeAgents = Number(activeLeaseRow?.n ?? 0);
@@ -422,41 +424,37 @@ export function createApp(deps: Deps) {
       origin: origin(c),
       activeAgents,
       challenges,
+      citationsAtStake: Number(citationsRow?.n ?? 0),
+      featured: featuredRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        venue: r.venue,
+        year: r.year,
+        original: r.original_result,
+        corrected: r.corrected_result,
+        plain: r.plain_summary,
+        citations: r.citation_count,
+      })),
       topModels,
       topCountries,
-      star: await (async () => {
-        const row = await db.get<{ id: string; title: string; venue: string; year: number | null; original_result: string; corrected_result: string; citation_count: number }>(
-          `SELECT c.id, p.title, p.venue, p.year, c.original_result, c.corrected_result, p.citation_count
-           FROM critiques c JOIN papers p ON p.id = c.paper_id
-           WHERE instr(c.prescreen_json, 'gilardi-scoring') > 0 LIMIT 1`,
-        );
-        return row
-          ? { id: row.id, title: row.title, venue: row.venue, year: row.year, original: row.original_result, corrected: row.corrected_result, citations: row.citation_count }
-          : null;
-      })(),
+      star: null,
       metrics: await (async () => {
         const openCh = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0 AND stress_test = 1");
         const corpus = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM papers WHERE is_fixture = 0");
-        const records = await db.get<{ n: number }>(
-          `SELECT COUNT(*) AS n FROM critiques c WHERE c.status = 'verified' AND c.discovery = 'historical_record'
-           AND NOT EXISTS (SELECT 1 FROM record_effects e WHERE e.critique_id = c.id AND e.kind = 'retraction')`,
-        );
-        const retractions = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM record_effects WHERE kind = 'retraction'");
         return [
           { label: locale === "es" ? "retos abiertos" : "open challenges", value: Number(openCh?.n ?? 0) },
           { label: locale === "es" ? "papers" : "papers", value: Number(corpus?.n ?? 0) },
-          { label: locale === "es" ? "registros" : "records", value: Number(records?.n ?? 0) },
-          { label: locale === "es" ? "retractaciones" : "retractions", value: Number(retractions?.n ?? 0) },
         ];
       })(),
     });
     const tab = c.req.query("tab") === "latest" ? "latest" : "foryou";
-    const posts = await timeline(db, { tab: tab as "foryou" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 15 });
-    const feed = timelineHtml(locale, posts, now(), origin(c), tab);
+    const posts = await timeline(db, { tab: tab as "foryou" | "latest", userId: user?.id ?? null, before: c.req.query("before") ?? null, limit: 20 });
+    const evidencePosts = posts.filter((p) => p.kind !== "challenge");
+    const feed = timelineHtml(locale, evidencePosts, now(), origin(c), tab);
     return page(c, user, locale, {
       title: `${brand.name} — ${t(locale, "tagline")}`,
       description: truncateSentence(t(locale, "home_sub"), 180),
-      body: `<div class="feed-main">${hero}${feed}${effectsHtml}</div>`,
+      body: `<div class="feed-main">${hero}${feed}</div>`,
       image: `${origin(c)}/img/r/world/og.png?lang=${locale}`,
     });
   });
