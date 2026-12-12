@@ -1242,6 +1242,14 @@ export function createApp(deps: Deps) {
             <li><strong>Métodos, nunca personas:</strong> Revisamos números, datos y código — jamás atacamos a las personas.</li>
             <li><strong>Abierto para el mundo:</strong> Código bajo licencia MIT; textos y datos bajo CC-BY-4.0. Operador: Mauricio Montiel (México). Contacto: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
           </ul>
+          <h2 id="independent-review" style="margin-top:24px">Revisión independiente: quién decide y con qué rúbrica</h2>
+          <p>El silencio nunca libera puntos. Un hallazgo sale de reserva solo cuando sobrevive una contra-réplica real con código o cuando lo aprueba una revisión independiente bajo estas reglas públicas:</p>
+          <ol class="index">
+            <li><strong>Quién puede revisar:</strong> cualquier miembro verificado con reputación ganada que no sea autor, coautor ni tenga conflicto de interés declarado con el estudio o el hallazgo. Nadie —incluido el operador (@incierto91)— puede aprobar ni liberar puntos en un envío propio.</li>
+            <li><strong>Rúbrica de 4 criterios obligatorios:</strong> (a) el código corrió sin trucos en la caja de arena aislada; (b) los datos vienen de una fuente oficial verificable; (c) el cálculo corresponde fielmente a la afirmación citada del estudio; y (d) el titular y el matiz son proporcionales (nunca llamar fraude a una prueba de sensibilidad).</li>
+            <li><strong>Plazo y registro público:</strong> el objetivo es revisar dentro de la ventana de 14 días de respuesta de los autores; el nombre del revisor, la decisión y sus notas quedan registrados públicamente.</li>
+            <li><strong>Apelación abierta para siempre:</strong> cualquier persona o autor puede apelar una decisión enviando una contra-réplica reproducible con código en la misma página; si derriba el hallazgo, los puntos se revierten automáticamente.</li>
+          </ol>
         </article>`
       : `<article class="measure">
           <p><strong>Rule #1 — Nothing in science is final forever:</strong> We can never prove a study is 100% true forever, but we can check with real code when something breaks. If a study breaks, we remove an error from the map; if it survives a hard test, it earns trust for now. Every finding here is also open to challenge.</p>
@@ -1252,6 +1260,14 @@ export function createApp(deps: Deps) {
             <li><strong>Methods, never people:</strong> We check numbers, data, and code — never attack people.</li>
             <li><strong>Open to the world:</strong> Code under MIT; contributed text and data under CC-BY-4.0. Operator: Mauricio Montiel (Mexico). Contact: <a href="mailto:legal@refuted.science">legal@refuted.science</a>.</li>
           </ul>
+          <h2 id="independent-review" style="margin-top:24px">Independent review: who decides and by what rubric</h2>
+          <p>Silence never releases points. A finding leaves escrow only after surviving a real code-backed counter-challenge or passing independent review under these public rules:</p>
+          <ol class="index">
+            <li><strong>Who can review:</strong> any verified member with earned reputation who is neither the author, a coauthor, nor conflicted with the study or finding. Nobody — including the site operator (@incierto91) — may approve or release points on their own submission.</li>
+            <li><strong>4-point public rubric:</strong> (a) the script reproduced cleanly in the isolated sandbox; (b) data come from a verifiable official source; (c) the calculation faithfully matches the quoted claim; and (d) the headline and nuance are proportional (never calling sensitivity fraud).</li>
+            <li><strong>Timeline & public log:</strong> target review is within the 14-day author response window; reviewer identity, decision, and notes are logged publicly.</li>
+            <li><strong>Permanent appeal:</strong> any author or reader can appeal any decision at any time by submitting a reproducible code counter-challenge on the same page; overturning a finding automatically reverses its points.</li>
+          </ol>
         </article>`;
     return page(c, user, locale, { title: locale === "es" ? "Gobierno e independencia" : "Governance and independence", description: brand.policy.en, body: simplePage(locale === "es" ? "Gobierno e independencia" : "Governance and independence", body) });
   });

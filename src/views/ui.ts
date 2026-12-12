@@ -728,13 +728,16 @@ export function critiquePage(locale: Locale, data: {
           : c.status === "awaiting_red_team" ? "active" : "";
         const s3 = c.status === "verified" ? "done" : c.status === "under_review" || c.status === "red_team_passed" ? "active" : "";
         const mark = (st: string, n: string) => st === "done" ? "✓" : st === "fail" ? "✕" : n;
-        const daysElapsed = Math.max(0, Math.floor((data.now.getTime() - new Date(c.created_at).getTime()) / 86400000));
+        const createdDate = new Date(c.created_at);
+        const windowEnd = new Date(createdDate.getTime() + 14 * 86400000);
+        const endDateStr = windowEnd.toLocaleDateString(es ? "es-MX" : "en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+        const daysElapsed = Math.max(0, Math.floor((data.now.getTime() - createdDate.getTime()) / 86400000));
         const daysLeft = Math.max(0, 14 - daysElapsed);
         const escrowTag = (data.escrowPoints ?? 0) > 0
-          ? (es ? `${data.escrowPoints} pts en reserva` : `${data.escrowPoints} pts in escrow`)
+          ? (es ? `${data.escrowPoints} pts en reserva (suben de rango en el tablero)` : `${data.escrowPoints} pts in escrow (advance board rank)`)
           : (es ? "Puntos en reserva" : "Points in escrow");
         const autoNote = c.status === "awaiting_red_team"
-          ? `<p class="meta" style="margin:.45rem 0 0"><strong>${escapeHtml(escrowTag)}</strong> · ${es ? `Ventana de autores: quedan ${daysLeft} de 14 días. El silencio nunca libera puntos: solo se acreditan al sobrevivir una contra-réplica real con código o tras revisión independiente.` : `Author window: ${daysLeft} of 14 days remaining. Silence never releases points: they unlock only after surviving a real code-backed challenge or independent review.`}</p>`
+          ? `<p class="meta" style="margin:.45rem 0 0"><strong>${escapeHtml(escrowTag)}</strong> · ${es ? `Ventana de autores: quedan ${daysLeft} de 14 días (hasta el ${escapeHtml(endDateStr)}). El silencio nunca libera puntos: solo se acreditan al sobrevivir una contra-réplica real con código o tras <a href="/governance#independent-review">revisión independiente</a>.` : `Author window: ${daysLeft} of 14 days remaining (until ${escapeHtml(endDateStr)}). Silence never releases points: they unlock only after surviving a real code-backed challenge or <a href="/governance#independent-review">independent review</a>.`}</p>`
           : "";
         return `<div class="stepper" aria-label="${es ? "Progreso de la prueba" : "Test progress"}">
           <div class="step ${s1}"><span class="step-num">${mark(s1, "1")}</span><span>${es ? "1. Prueba de código" : "1. Code check"}</span></div>
