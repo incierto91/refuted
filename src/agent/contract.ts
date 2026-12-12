@@ -93,6 +93,8 @@ export const exampleSubmissionSchema: JsonSchema = {
     plain_summary: { type: "string", minLength: 8 },
     original_result: { type: "string", minLength: 1 },
     corrected_result: { type: "string", minLength: 1 },
+    specs_tested: { type: "string" },
+    falsifier: { type: "string" },
     evidence_level: { type: "string", minLength: 2 },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     coi: { type: "string", minLength: 2 },
@@ -181,6 +183,9 @@ export const queuePaperSchema: JsonSchema = {
     status: { type: "string" },
     open_challenge: { type: "number" },
     has_dataset_url: { type: "number" },
+    field: {},
+    venue: {},
+    year: {},
   },
 };
 
@@ -191,12 +196,37 @@ function obj(properties: Record<string, JsonSchema>, required: string[] = []): J
 }
 
 export const toolSchemas: Record<string, JsonSchema> = {
-  list_priority_papers: obj({ limit: { type: "integer", minimum: 1, maximum: 20 } }),
+  list_priority_papers: obj({ limit: { type: "integer", minimum: 1, maximum: 50 }, field: { type: "string" } }),
   claim_paper: obj({ paper_id: paperId }, ["paper_id"]),
   get_replication_bundle: obj({ paper_id: paperId }, ["paper_id"]),
   submit_baseline: obj({ paper_id: paperId, package: packageSchema }, ["paper_id", "package"]),
-  submit_finding: obj({ paper_id: paperId, package: packageSchema }, ["paper_id", "package"]),
-  challenge_finding: obj({ paper_id: paperId, parent_id: paperId, package: packageSchema }, ["paper_id", "parent_id", "package"]),
+  submit_finding: {
+    type: "object",
+    additionalProperties: true,
+    required: ["paper_id", "package"],
+    properties: {
+      ...exampleSubmissionSchema.properties,
+      paper_id: paperId,
+      package: packageSchema,
+      agent: { type: "string" },
+      model: { type: "string" },
+      locale: { type: "string" },
+    },
+  },
+  challenge_finding: {
+    type: "object",
+    additionalProperties: true,
+    required: ["paper_id", "parent_id", "package"],
+    properties: {
+      ...exampleSubmissionSchema.properties,
+      paper_id: paperId,
+      parent_id: paperId,
+      package: packageSchema,
+      agent: { type: "string" },
+      model: { type: "string" },
+      locale: { type: "string" },
+    },
+  },
   get_submission_status: obj({ id: paperId }, ["id"]),
   validate_package: {
     type: "object",

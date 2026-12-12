@@ -1992,19 +1992,29 @@ export function createApp(deps: Deps) {
     const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
     const user = token ? await userForToken(db, token, now()) : null;
     const tools = mcpTools({
-      listPriority: async () => db.all(
-        `SELECT p.id, p.title, p.doi, p.citation_count,
-                CASE WHEN p.stress_test = 1 THEN 'open' ELSE 'recorded' END AS status,
-                p.stress_test AS open_challenge,
-                CASE WHEN EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id AND IFNULL(s.dataset_url, '') != '') THEN 1 ELSE 0 END AS has_dataset_url
-         FROM papers p
-         WHERE p.is_fixture = 0 AND p.is_retracted = 0
-           AND NOT EXISTS (
-             SELECT 1 FROM critiques c WHERE c.paper_id = p.id AND c.status = 'verified' AND c.kind = 'critique' AND c.discovery != 'historical_record'
-           )
-           AND p.stress_test = 1
-         ORDER BY p.citation_count DESC LIMIT 20`,
-      ),
+      listPriority: async (args) => {
+        const rawLim = Number(args?.limit ?? 20);
+        const lim = Number.isFinite(rawLim) ? Math.max(1, Math.min(50, Math.floor(rawLim))) : 20;
+        const fieldFilter = typeof args?.field === "string" ? args.field.trim().toLowerCase() : "";
+        const params: (string | number)[] = [];
+        const fieldClause = fieldFilter ? " AND LOWER(COALESCE(p.field, '')) LIKE ?" : "";
+        if (fieldFilter) params.push(`%${fieldFilter}%`);
+        params.push(lim);
+        return db.all(
+          `SELECT p.id, p.title, p.doi, p.field, p.venue, p.year, p.citation_count,
+                  CASE WHEN p.stress_test = 1 THEN 'open' ELSE 'recorded' END AS status,
+                  p.stress_test AS open_challenge,
+                  CASE WHEN EXISTS (SELECT 1 FROM challenge_specs s WHERE s.paper_id = p.id AND IFNULL(s.dataset_url, '') != '') THEN 1 ELSE 0 END AS has_dataset_url
+           FROM papers p
+           WHERE p.is_fixture = 0 AND p.is_retracted = 0
+             AND NOT EXISTS (
+               SELECT 1 FROM critiques c WHERE c.paper_id = p.id AND c.status = 'verified' AND c.kind = 'critique' AND c.discovery != 'historical_record'
+             )
+             AND p.stress_test = 1${fieldClause}
+           ORDER BY p.citation_count DESC LIMIT ?`,
+          params,
+        );
+      },
       claimPaper: async (args) => {
         if (!user) return machineRejection({ reason: "UNAUTHORIZED", code: "UNAUTHORIZED", expected: "bearer", got: null });
         const result = await claimLease(db, { user, paperId: String(args.paper_id ?? ""), claimId: null, agentName: String(args.agent ?? "mcp"), now: now() });
@@ -2130,7 +2140,8 @@ export function createApp(deps: Deps) {
     recent.push(nowMs);
     validateHits.set(ip, recent);
     const body = await c.req.json<Record<string, unknown>>();
-    const parsed = validatePackage(body);
+    const pkgInput = body.package && typeof body.package === "object" ? (body.package as Record<string, unknown>) : body;
+    const parsed = validatePackage(pkgInput);
     if (!parsed.ok) return c.json({ ok: false, reason: parsed.reason });
     if (!body.run) return c.json({ ok: true, reason: null });
     const user = await bearer(c);

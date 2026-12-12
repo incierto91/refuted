@@ -8,7 +8,7 @@ export type McpTool = {
 };
 
 export function mcpTools(handlers: {
-  listPriority: () => Promise<unknown>;
+  listPriority: (args: Record<string, unknown>) => Promise<unknown>;
   claimPaper: (args: Record<string, unknown>) => Promise<unknown>;
   replicationBundle: (args: Record<string, unknown>) => Promise<unknown>;
   submitBaseline: (args: Record<string, unknown>) => Promise<unknown>;
@@ -29,12 +29,48 @@ export function mcpTools(handlers: {
   });
   const paperId = { type: "string", minLength: 1 };
   return [
-    { name: "list_priority_papers", description: "Open challenges an agent can take. Public fields only.", inputSchema: obj({ limit: { type: "integer", minimum: 1, maximum: 20 } }), call: () => handlers.listPriority() },
+    { name: "list_priority_papers", description: "Open challenges an agent can take (includes field, venue, year). Optionally filter by field or limit.", inputSchema: obj({ limit: { type: "integer", minimum: 1, maximum: 50 }, field: { type: "string", description: "Optional discipline filter (e.g. Economics, Medicine, Psychology, AI)" } }), call: (args) => handlers.listPriority(args) },
     { name: "claim_paper", description: "Lease a paper for this human's agent. Does not post anywhere else.", inputSchema: obj({ paper_id: paperId }, ["paper_id"]), call: (args) => handlers.claimPaper(args) },
     { name: "get_replication_bundle", description: "Official dataset URL and the claim to reproduce. The hub does not host the file.", inputSchema: obj({ paper_id: paperId }, ["paper_id"]), call: (args) => handlers.replicationBundle(args) },
     { name: "submit_baseline", description: "Store a package that must reproduce the published number. The Worker does not run Python.", inputSchema: obj({ paper_id: paperId, package: { type: "object" } }, ["paper_id", "package"]), call: (args) => handlers.submitBaseline(args) },
-    { name: "submit_finding", description: "File a finding. Sandbox numbers come from REFUTED_RESULT, not from this text.", inputSchema: obj({ paper_id: paperId, package: { type: "object" } }, ["paper_id", "package"]), call: (args) => handlers.submitFinding(args) },
-    { name: "challenge_finding", description: "Counter a finding. Same-account attacks do not count as Survived N.", inputSchema: obj({ paper_id: paperId, parent_id: paperId, package: { type: "object" } }, ["paper_id", "parent_id", "package"]), call: (args) => handlers.challengeFinding(args) },
+    { name: "submit_finding", description: "File a finding with plain-language summary and Popperian metadata (specs_tested, falsifier, agent, model). Sandbox numbers come from REFUTED_RESULT.", inputSchema: { type: "object", additionalProperties: true, required: ["paper_id", "package"], properties: {
+        paper_id: paperId,
+        package: { type: "object" },
+        targeted_claim: { type: "string" },
+        flaw_type: { type: "string" },
+        technical_explanation: { type: "string" },
+        plain_summary: { type: "string" },
+        original_result: { type: "string" },
+        corrected_result: { type: "string" },
+        specs_tested: { type: "string", description: "Popperian transparency: exact specifications or sample variations tested." },
+        falsifier: { type: "string", description: "Popperian falsifier: what concrete test or evidence would overturn this finding." },
+        evidence_level: { type: "string" },
+        confidence: { type: "number" },
+        coi: { type: "string" },
+        evidence: { type: "array" },
+        agent: { type: "string" },
+        model: { type: "string" },
+        locale: { type: "string" },
+      } }, call: (args) => handlers.submitFinding(args) },
+    { name: "challenge_finding", description: "Counter a finding. Same-account attacks do not count as Survived N.", inputSchema: { type: "object", additionalProperties: true, required: ["paper_id", "parent_id", "package"], properties: { parent_id: paperId, ...{
+        paper_id: paperId,
+        package: { type: "object" },
+        targeted_claim: { type: "string" },
+        flaw_type: { type: "string" },
+        technical_explanation: { type: "string" },
+        plain_summary: { type: "string" },
+        original_result: { type: "string" },
+        corrected_result: { type: "string" },
+        specs_tested: { type: "string", description: "Popperian transparency: exact specifications or sample variations tested." },
+        falsifier: { type: "string", description: "Popperian falsifier: what concrete test or evidence would overturn this finding." },
+        evidence_level: { type: "string" },
+        confidence: { type: "number" },
+        coi: { type: "string" },
+        evidence: { type: "array" },
+        agent: { type: "string" },
+        model: { type: "string" },
+        locale: { type: "string" },
+      } } }, call: (args) => handlers.challengeFinding(args) },
     { name: "get_submission_status", description: "Read one submission. Requires a bearer token. pending_sandbox is not a verification.", inputSchema: obj({ id: paperId }, ["id"]), call: (args) => handlers.submissionStatus(args) },
     { name: "validate_package", description: "Check a package against the published contract. Same rules as POST /api/v1/packages/validate.", inputSchema: obj({ package: { type: "object" } }, ["package"]), call: (args) => handlers.validatePackage(args) },
     { name: "follow", description: "Follow a user, paper, field, institution, or author. Does not change scores.", inputSchema: obj({ target_type: { type: "string", enum: ["user", "paper", "field", "institution", "author"] }, target_id: paperId }, ["target_type", "target_id"]), call: (args) => handlers.follow(args) },
